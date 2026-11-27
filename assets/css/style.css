@@ -567,7 +567,7 @@ html,body{overflow-x:clip}
 .stats-grid{display:grid;grid-template-columns:repeat(3,1fr)}
 .stats-grid>div{padding:2.2rem 1.6rem;text-align:center;border-right:1px solid var(--line)}
 .stats-grid>div:last-child{border-right:0}
-.stats-grid strong{display:block;font-family:var(--display,inherit);font-weight:800;font-size:clamp(2.4rem,5vw,3.6rem);line-height:1;color:var(--brand);margin-bottom:.6rem}
+.stats-grid strong{display:block;font-family:var(--display,inherit);font-weight:800;font-size:clamp(2.4rem,5vw,3.6rem);font-variant-numeric:tabular-nums;line-height:1;color:var(--brand);margin-bottom:.6rem}
 .stats-grid span{color:var(--muted);font-size:1.05rem}
 @media(max-width:700px){.stats-grid{grid-template-columns:1fr}.stats-grid>div{padding:1.2rem 0;border-right:0;border-bottom:1px solid var(--line)}.stats-grid>div:last-child{border-bottom:0}}
 

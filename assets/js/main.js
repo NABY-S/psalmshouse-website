@@ -92,7 +92,7 @@
     });
   });
 
-  /* ---------- Homepage stats count up as soon as the page finishes loading ---------- */
+  /* ---------- Homepage stats count up after the page is visibly ready ---------- */
   var statCounters = document.querySelectorAll("[data-count-up]");
   if (statCounters.length) {
     var showStatTotals = function () {
@@ -107,17 +107,19 @@
       }
       statCounters.forEach(function (counter) {
         var target = Number(counter.getAttribute("data-count-up"));
-        var suffix = counter.getAttribute("data-count-suffix") || "", start = performance.now(), duration = 450;
+        var suffix = counter.getAttribute("data-count-suffix") || "", start = performance.now(), duration = 250;
         function countUp(now) {
           var progress = Math.min((now - start) / duration, 1);
-          counter.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3))) + suffix;
+          counter.textContent = Math.round(target * progress) + suffix;
           if (progress < 1) window.requestAnimationFrame(countUp);
         }
         counter.textContent = "0" + suffix;
         window.requestAnimationFrame(countUp);
       });
     };
-    if (document.readyState === "complete") {
+    if (document.documentElement.classList.contains("ph-load")) {
+      document.addEventListener("ph:page-ready", startStatCountUp, { once: true });
+    } else if (document.readyState === "complete") {
       window.requestAnimationFrame(startStatCountUp);
     } else {
       window.addEventListener("load", startStatCountUp, { once: true });

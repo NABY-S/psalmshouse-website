@@ -239,10 +239,10 @@
 </a>
 <script>document.getElementById("yr").textContent=new Date().getFullYear();</script>
 <script src="assets/config.js"></script>
-<script src="assets/js/main.js"></script>
+<script src="assets/js/main.js?v=20261127-smooth-stats"></script>
 <script src="assets/js/motion.js"></script>
 <script>(function(){var p=document.getElementById("preloader"),d=document.documentElement;if(!p)return;
-function hide(){p.classList.add("is-done");setTimeout(function(){d.classList.remove("ph-load");p.style.display="none"},650);try{sessionStorage.setItem("ph_seen","1")}catch(e){}}
+function hide(){p.classList.add("is-done");setTimeout(function(){d.classList.remove("ph-load");p.style.display="none";document.dispatchEvent(new Event("ph:page-ready"))},650);try{sessionStorage.setItem("ph_seen","1")}catch(e){}}
 if(!d.classList.contains("ph-load")){p.style.display="none";return}
 var t0=Date.now(),min=1600,ready=false;function go(){if(ready)return;ready=true;setTimeout(hide,Math.max(0,min-(Date.now()-t0)))}
 if(document.readyState==="complete")go();else window.addEventListener("load",go);setTimeout(go,4500)})();</script>
