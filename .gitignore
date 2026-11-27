@@ -1,0 +1,16 @@
+.DS_Store
+**/.DS_Store
+
+# Local Supabase CLI metadata
+supabase/.temp/
+
+# Unused HLS playlist contains expired signed Squarespace URLs
+assets/video/hero.m3u8
+
+# Local environment and credential files
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
