@@ -18,13 +18,15 @@ button{font:inherit;cursor:pointer}
 .btn[disabled]{opacity:.55;cursor:not-allowed}
 /* login */
 .login{min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr}
-.login-side{background:linear-gradient(160deg,var(--deep),var(--brand));color:#fff;padding:clamp(2rem,5vw,4rem);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.login-side{grid-column:1;grid-row:1;background:linear-gradient(160deg,var(--deep),var(--brand));color:#fff;padding:clamp(2rem,5vw,4rem) clamp(2rem,5vw,4rem) 5rem;display:flex;flex-direction:column;justify-content:flex-start;gap:1.5rem;position:relative;overflow:hidden}
+.login-side>div{margin:auto 0}
 .login-side img{width:220px;height:auto}
 .login-side h1{font-size:clamp(2rem,4vw,3rem);line-height:1.05;max-width:12em}
 .login-side p{color:#D8DBFF;max-width:26em}
 .login-side::after{content:"";position:absolute;z-index:0;right:-120px;bottom:-120px;width:380px;aspect-ratio:1;border-radius:50%;border:44px solid transparent;border-image:none;background:conic-gradient(from 200deg,var(--pink),var(--cyan),var(--brand),var(--pink));-webkit-mask:radial-gradient(circle,transparent 55%,#000 56%);mask:radial-gradient(circle,transparent 55%,#000 56%);opacity:.8}
 .login-side>*{position:relative;z-index:1}
-.login-main{display:grid;place-items:center;padding:2rem;background:#fff}
+.login-footer{grid-column:1;grid-row:1;align-self:end;z-index:2;margin:0 clamp(2rem,5vw,4rem) 2rem;color:#fff}
+.login-main{grid-column:2;grid-row:1;display:grid;place-items:center;padding:2rem;background:#fff}
 .login-card{width:min(420px,100%)}
 .login-card h2{font-size:1.8rem;margin-bottom:.4rem}
 .login-card .sub{color:var(--muted);margin:0 0 1.6rem}
@@ -123,9 +125,11 @@ code{background:var(--mist);padding:.1rem .4rem;border-radius:5px;font-size:.9em
   .side.open{transform:none}
   .menu-btn{display:block}
   .two,.grid2,.grid3{grid-template-columns:1fr}
-  .login{grid-template-columns:1fr}.login-side{min-height:0;gap:1.5rem;padding:1.5rem;justify-content:flex-start}
+  .login{grid-template-columns:1fr}.login-side{grid-column:1;grid-row:1;min-height:0;gap:1.5rem;padding:1.5rem;justify-content:flex-start}
+  .login-main{grid-column:1;grid-row:2}
+  .login-side>div{margin:0}
   .login-side::after{right:-135px;bottom:-145px;width:250px;opacity:.2}
-  .login-side>small{margin-top:auto}
+  .login-footer{grid-column:1;grid-row:3;margin:0;padding:1.25rem 1.5rem 1.75rem;background:#fff;color:var(--muted);text-align:center}
 }
 .out svg{width:19px;height:19px;flex:none}
 .out button{display:flex;align-items:center;gap:.7rem}
