@@ -565,12 +565,11 @@ html,body{overflow-x:clip}
 .reply-note{background:var(--mist);border-left:5px solid var(--cyan);border-radius:8px;padding:.9rem 1.1rem;margin:0 0 1.4rem}
 .stats-strip{background:#fff;border-bottom:1px solid var(--line)}
 .stats-grid{display:grid;grid-template-columns:repeat(3,1fr)}
-.stats-grid>div{padding:2.2rem 1.6rem 2.2rem 0;border-right:1px solid var(--line)}
-.stats-grid>div+div{padding-left:1.6rem}
+.stats-grid>div{padding:2.2rem 1.6rem;text-align:center;border-right:1px solid var(--line)}
 .stats-grid>div:last-child{border-right:0}
 .stats-grid strong{display:block;font-family:var(--display,inherit);font-weight:800;font-size:clamp(2.4rem,5vw,3.6rem);line-height:1;color:var(--brand);margin-bottom:.6rem}
 .stats-grid span{color:var(--muted);font-size:1.05rem}
-@media(max-width:700px){.stats-grid{grid-template-columns:1fr}.stats-grid>div,.stats-grid>div+div{padding:1.2rem 0;border-right:0;border-bottom:1px solid var(--line)}.stats-grid>div:last-child{border-bottom:0}}
+@media(max-width:700px){.stats-grid{grid-template-columns:1fr}.stats-grid>div{padding:1.2rem 0;border-right:0;border-bottom:1px solid var(--line)}.stats-grid>div:last-child{border-bottom:0}}
 
 /* ---------- opening loader: logo inside a circle ---------- */
 .preloader{position:fixed;inset:0;z-index:2000;background:var(--brand);display:none;align-items:center;justify-content:center;flex-direction:column;transition:opacity .6s ease,visibility .6s ease}

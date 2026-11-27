@@ -92,6 +92,36 @@
     });
   });
 
+  /* ---------- Homepage stats count up when they enter view ---------- */
+  var statCounters = document.querySelectorAll("[data-count-up]");
+  if (statCounters.length) {
+    var showStatTotals = function () {
+      statCounters.forEach(function (counter) {
+        counter.textContent = counter.getAttribute("data-count-up") + (counter.getAttribute("data-count-suffix") || "");
+      });
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+      showStatTotals();
+    } else {
+      var statsObserver = new IntersectionObserver(function (entries, observer) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var counter = entry.target, target = Number(counter.getAttribute("data-count-up"));
+          var suffix = counter.getAttribute("data-count-suffix") || "", start = performance.now(), duration = 1200;
+          observer.unobserve(counter);
+          function countUp(now) {
+            var progress = Math.min((now - start) / duration, 1);
+            counter.textContent = Math.floor(target * (1 - Math.pow(1 - progress, 3))) + suffix;
+            if (progress < 1) window.requestAnimationFrame(countUp);
+          }
+          counter.textContent = "0" + suffix;
+          window.requestAnimationFrame(countUp);
+        });
+      }, { threshold: 0.5 });
+      statCounters.forEach(function (counter) { statsObserver.observe(counter); });
+    }
+  }
+
   /* ---------- Hero slideshow ---------- */
   var slideBox = document.getElementById("hero-slides");
   if (slideBox) {
