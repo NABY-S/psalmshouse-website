@@ -1,4 +1,4 @@
-/* Events & Programs (public) */
+/* PHC Research Institute (public events listing) */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ev-hero{position:relative;overflow:hidden;background:var(--mist);padding:clamp(3rem,7vw,5.5rem) 0 clamp(2.5rem,5vw,4rem);border-bottom:1px solid var(--line)}
 .ev-hero .wrap{position:relative;z-index:1}

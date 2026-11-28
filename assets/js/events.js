@@ -1,4 +1,4 @@
-/* PsalmsHouse Consultancy: public Events & Programs (listing + detail) */
+/* PsalmsHouse Consultancy: public PHC Research Institute (listing + detail) */
 (function () {
   "use strict";
   var CFG = window.PH_CONFIG || {};
