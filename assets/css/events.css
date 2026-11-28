@@ -10,10 +10,11 @@
 .ev-stats div{display:flex;flex-direction:column-reverse}
 .ev-stats dd{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(2.2rem,4vw,3rem);line-height:1;color:var(--brand)}
 .ev-stats dt{color:var(--muted);font-size:.95rem;margin-top:.3rem}
-.ev-ring{position:absolute;right:-90px;top:50%;width:clamp(280px,36vw,500px);aspect-ratio:1;transform:translateY(-50%);border-radius:50%;background:conic-gradient(from 200deg,transparent 0deg 10deg,var(--pink) 10deg,var(--cyan) 70deg,var(--brand) 112deg,transparent 112deg 124deg,var(--brand) 124deg,var(--pink) 180deg,var(--cyan) 238deg,transparent 238deg 250deg,var(--cyan) 250deg,var(--brand) 300deg,var(--pink) 350deg,transparent 350deg 360deg);-webkit-mask:radial-gradient(circle,transparent 56%,#000 57%,#000 76%,transparent 77%);mask:radial-gradient(circle,transparent 56%,#000 57%,#000 76%,transparent 77%);opacity:.9;pointer-events:none;animation:ringSpin 24s linear infinite}
+.ev-ring{position:absolute;right:-90px;top:50%;width:clamp(280px,36vw,500px);aspect-ratio:1;transform:translateY(-50%);border-radius:50%;background:conic-gradient(from 200deg,transparent 0deg 10deg,var(--pink) 10deg,var(--cyan) 70deg,var(--brand) 112deg,transparent 112deg 124deg,var(--brand) 124deg,var(--pink) 180deg,var(--cyan) 238deg,transparent 238deg 250deg,var(--cyan) 250deg,var(--brand) 300deg,var(--pink) 350deg,transparent 350deg 360deg);-webkit-mask:radial-gradient(circle,transparent 60%,#000 61%,#000 73%,transparent 74%);mask:radial-gradient(circle,transparent 60%,#000 61%,#000 73%,transparent 74%);opacity:.9;pointer-events:none;animation:ringSpin 24s linear infinite}
 .ev-ring i{position:absolute;inset:-9%;border-radius:50%;background:repeating-conic-gradient(var(--brand) 0 1.4deg,transparent 1.4deg 6deg);-webkit-mask:radial-gradient(circle,transparent 82%,#000 83%,#000 92%,transparent 93%);mask:radial-gradient(circle,transparent 82%,#000 83%,#000 92%,transparent 93%)}
 @keyframes ringSpin{to{transform:translateY(-50%) rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ev-ring{animation:none}}
+@media (min-width:821px){.ev-ring{width:clamp(320px,40vw,560px)}}
 .ev-wrap{padding:clamp(1.6rem,3vw,2.4rem) 0 clamp(3rem,6vw,5rem)}
 .demo-note{background:#FFF8E1;border:1px solid #F2D77A;color:#6B5400;border-radius:10px;padding:.7rem 1rem;margin:0 0 1.2rem;font-size:.92rem}
 .ev-tools{display:flex;flex-wrap:wrap;gap:1rem 1.4rem;align-items:center;justify-content:space-between;padding:1.2rem 0;border-bottom:1px solid var(--line);margin-bottom:1.6rem}
