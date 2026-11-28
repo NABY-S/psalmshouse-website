@@ -175,6 +175,10 @@ ul{margin:0;padding:0;list-style:none}
 .portrait .cap::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,var(--pink) 50%,var(--cyan) 50%)}
 .portrait h3{font-size:1.6rem;font-weight:800}
 .portrait .role{color:var(--cyan);font-weight:600;margin:.3rem 0 0}
+.portrait-linkedin{display:inline-flex;align-items:center;gap:.35rem;margin-top:.7rem;color:var(--white);font-size:.88rem;font-weight:600;text-decoration:none}
+.portrait-linkedin svg{width:15px;height:15px;fill:none;stroke:var(--cyan);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease}
+.portrait-linkedin:hover{text-decoration:underline;text-underline-offset:3px}
+.portrait-linkedin:hover svg{transform:translate(2px,-2px)}
 .chips{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0 1.6rem}
 .chips li{background:var(--mist);border:1px solid var(--line);color:var(--brand);font-weight:600;font-size:.95rem;border-radius:999px;padding:.5rem 1rem}
 .profile h4{font-size:1.2rem;font-weight:700;margin-top:2rem}
@@ -248,6 +252,11 @@ ul{margin:0;padding:0;list-style:none}
 .foot a:hover{opacity:1;text-decoration:underline;color:var(--white)}
 .foot address{font-style:normal;display:grid;gap:.7rem;font-size:.98rem;color:rgba(255,255,255,.88)}
 .foot address a{overflow-wrap:anywhere}
+.foot .social-link{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:1px solid rgba(255,255,255,.45);border-radius:10px;color:var(--white);transition:background .2s ease,border-color .2s ease,transform .2s ease}
+.foot .social-link svg{width:22px;height:22px;fill:currentColor}
+.foot .social-link svg rect{fill:none;stroke:currentColor;stroke-width:1.5}
+.foot .social-link svg .social-dot{stroke:none}
+.foot .social-link:hover{background:rgba(255,255,255,.14);border-color:var(--cyan);text-decoration:none}
 .legal{border-top:1px solid rgba(255,255,255,.18);padding-block:1.3rem;font-size:.92rem;color:rgba(255,255,255,.75)}
 
 /* ---------- responsive ---------- */
@@ -440,7 +449,7 @@ ul{margin:0;padding:0;list-style:none}
 }
 
 /* footer: quick links in two columns, services column removed */
-.foot{grid-template-columns:1.3fr 1.6fr 1.2fr}
+.foot{grid-template-columns:1.2fr 1.5fr 1.15fr .55fr}
 .quick-cols{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
 @media (max-width:1000px){.foot{grid-template-columns:1fr 1fr}.quick{grid-column:auto}}
 @media (max-width:620px){.foot{grid-template-columns:1fr}.quick-cols{gap:1.2rem}}
