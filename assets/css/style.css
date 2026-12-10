@@ -174,6 +174,7 @@ ul{margin:0;padding:0;list-style:none}
 .portrait .cap{background:var(--brand);color:var(--white);padding:1.4rem 1.5rem;border-radius:0 0 10px 10px;margin-top:-4px;position:relative}
 .portrait .cap::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,var(--pink) 50%,var(--cyan) 50%)}
 .portrait h3{font-size:1.6rem;font-weight:800}
+.portrait-samuel h3{font-size:clamp(.78rem,calc(1.6vw + .25rem),1.35rem);white-space:nowrap;letter-spacing:-.04em}
 .portrait-meta{display:flex;align-items:center;justify-content:space-between;gap:.35rem;margin-top:.35rem}
 .portrait .role{color:var(--cyan);font-weight:600;font-size:.9rem;white-space:nowrap;margin:0}
 .portrait-linkedin{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;flex:none;padding:.22rem .4rem;border-radius:999px;background:#0A66C2;color:var(--white);font-size:.68rem;font-weight:700;line-height:1.2;white-space:nowrap;text-decoration:none;box-shadow:0 8px 20px -12px rgba(16,16,58,.65);transition:background .2s ease,transform .2s ease,box-shadow .2s ease}
