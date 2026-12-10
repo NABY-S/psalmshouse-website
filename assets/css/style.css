@@ -176,9 +176,9 @@ ul{margin:0;padding:0;list-style:none}
 .portrait h3{font-size:1.6rem;font-weight:800}
 .portrait-meta{display:flex;align-items:center;justify-content:space-between;gap:.35rem;margin-top:.35rem}
 .portrait .role{color:var(--cyan);font-weight:600;font-size:.9rem;white-space:nowrap;margin:0}
-.portrait-linkedin{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;flex:none;padding:.28rem .48rem;border-radius:999px;background:#0A66C2;color:var(--white);font-size:.68rem;font-weight:700;line-height:1.2;white-space:nowrap;text-decoration:none;box-shadow:0 8px 20px -12px rgba(16,16,58,.65);transition:background .2s ease,transform .2s ease,box-shadow .2s ease}
-.portrait-linkedin .linkedin-mark{display:grid;width:16px;height:16px;flex:none;place-items:center;border-radius:50%;background:#fff}
-.portrait-linkedin svg{width:11px;height:11px;fill:#0A66C2}
+.portrait-linkedin{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;flex:none;padding:.22rem .4rem;border-radius:999px;background:#0A66C2;color:var(--white);font-size:.68rem;font-weight:700;line-height:1.2;white-space:nowrap;text-decoration:none;box-shadow:0 8px 20px -12px rgba(16,16,58,.65);transition:background .2s ease,transform .2s ease,box-shadow .2s ease}
+.portrait-linkedin .linkedin-mark{display:grid;width:14px;height:14px;flex:none;place-items:center;border-radius:50%;background:#fff}
+.portrait-linkedin svg{width:10px;height:10px;fill:#0A66C2}
 .portrait-linkedin:hover{background:#004182;color:var(--white);text-decoration:none;transform:translateY(-2px);box-shadow:0 12px 24px -12px rgba(16,16,58,.7)}
 .chips{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0 1.6rem}
 .chips li{background:var(--mist);border:1px solid var(--line);color:var(--brand);font-weight:600;font-size:.95rem;border-radius:999px;padding:.5rem 1rem}
