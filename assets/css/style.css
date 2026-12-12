@@ -640,7 +640,7 @@ html,body{overflow-x:clip}
 @media(max-width:420px){.reach-map-head{align-items:flex-start;flex-direction:column;gap:.6rem}}
 
 /* ---------- opening loader: logo inside a circle ---------- */
-.preloader{position:fixed;inset:0;z-index:2000;background:var(--brand);display:none;align-items:center;justify-content:center;flex-direction:column;transition:opacity .6s ease,visibility .6s ease}
+.preloader{position:fixed;inset:0;z-index:2000;background:var(--brand);display:none;align-items:center;justify-content:center;flex-direction:column;transition:opacity .22s ease,visibility .22s ease}
 .ph-load .preloader{display:flex}
 .ph-load body{overflow:hidden}
 .preloader.is-done{opacity:0;visibility:hidden}
