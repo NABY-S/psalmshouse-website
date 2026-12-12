@@ -1,3 +1,4 @@
+
 (function () {
   "use strict";
   var cfg = window.PH_CONFIG || {};
@@ -5,20 +6,9 @@
   var apiKey = cfg.SUPABASE_ANON_KEY || "";
   var apiUrl = base + "/functions/v1/consultation-api";
   var $ = function (selector) { return document.querySelector(selector); };
-  function dateInTimezone(date, timezone) {
-    var parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
-    }).formatToParts(date);
-    var values = {};
-    parts.forEach(function (part) { values[part.type] = Number(part.value); });
-    return new Date(Date.UTC(values.year, values.month - 1, values.day));
-  }
-  var todayInAccra = dateInTimezone(new Date(), "Africa/Accra");
   var state = {
     types: [], selectedType: null, days: [], selectedDate: "", slots: [],
-    selectedSlot: null,
-    month: new Date(Date.UTC(todayInAccra.getUTCFullYear(), todayInAccra.getUTCMonth(), 1)),
-    settings: { timezone: "Africa/Accra" },
+    selectedSlot: null, month: new Date(), settings: { timezone: "Africa/Accra" },
     formData: null, review: false, submitting: false,
   };
   var alertBox = $("#booking-alert");
@@ -31,7 +21,7 @@
   function dayString(year, month, day) {
     return year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   }
-  function monthString(date) { return dayString(date.getUTCFullYear(), date.getUTCMonth(), 1); }
+  function monthString(date) { return dayString(date.getFullYear(), date.getMonth(), 1); }
   function showError(message) {
     alertBox.textContent = message;
     alertBox.hidden = !message;
@@ -40,21 +30,13 @@
   function clearError() { showError(""); }
   async function request(url, body) {
     if (!base || !apiKey) throw new Error("Online booking is not connected yet. Please contact our team directly.");
-    var response;
-    try {
-      response = await fetch(url, {
-        method: body ? "POST" : "GET",
-        headers: { apikey: apiKey, "Content-Type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-    } catch (error) {
-      if (error instanceof TypeError) {
-        throw new Error("We could not reach the booking service. Check your connection or contact our team for help.");
-      }
-      throw error;
-    }
+    var response = await fetch(url, {
+      method: body ? "POST" : "GET",
+      headers: { apikey: apiKey, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
     var result = await response.json().catch(function () { return {}; });
-    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "We could not complete that request. Please try again.");
+    if (!response.ok) throw new Error(result.error || "We could not complete that request. Please try again.");
     return result;
   }
   function query(resource, values) {
@@ -88,32 +70,26 @@
     });
   }
   function renderCalendar() {
-    var year = state.month.getUTCFullYear(), month = state.month.getUTCMonth();
-    var title = new Intl.DateTimeFormat("en-GH", { month: "long", year: "numeric", timeZone: "UTC" }).format(state.month);
+    var year = state.month.getFullYear(), month = state.month.getMonth();
+    var title = new Intl.DateTimeFormat("en-GH", { month: "long", year: "numeric" }).format(state.month);
     $("#calendar-month").textContent = title;
     var monthStart = new Date(Date.UTC(year, month, 1));
     var offset = (monthStart.getUTCDay() + 6) % 7;
     var count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     var days = new Map(state.days.map(function (item) { return [item.bookable_date, Number(item.slots_count)]; }));
-    var today = dateInTimezone(new Date(), state.settings.timezone || "Africa/Accra");
     var cells = [];
     for (var blank = 0; blank < offset; blank++) cells.push("<span></span>");
     for (var day = 1; day <= count; day++) {
-      var date = dayString(year, month, day);
-      var available = days.has(date) && new Date(Date.UTC(year, month, day)) >= today;
+      var date = dayString(year, month, day), available = days.has(date);
       var attributes = available
         ? ' class="is-available' + (state.selectedDate === date ? " is-selected" : "") + '" aria-label="' + escapeHtml(formatDate(date) + ", " + days.get(date) + " available times") + '" aria-pressed="' + (state.selectedDate === date) + '"'
         : ' disabled aria-label="' + date + ', unavailable"';
       cells.push('<button type="button" data-date="' + date + '"' + attributes + ">" + day + "</button>");
     }
     $("#calendar-days").innerHTML = cells.join("");
-    $("#calendar-empty").hidden = !state.selectedType || state.days.length > 0;
-    $("#month-prev").disabled = monthStart <= new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
-    var maxDate = new Date(Date.UTC(
-      today.getUTCFullYear(), today.getUTCMonth(),
-      today.getUTCDate() + Number(state.settings.booking_window_days || 60)
-    ));
-    $("#month-next").disabled = monthStart >= new Date(Date.UTC(maxDate.getUTCFullYear(), maxDate.getUTCMonth(), 1));
+    $("#month-prev").disabled = monthStart <= new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), 1));
+    var maxMonth = new Date(); maxMonth.setDate(1); maxMonth.setMonth(maxMonth.getMonth() + Number(state.settings.booking_window_days || 60));
+    $("#month-next").disabled = new Date(Date.UTC(year, month, 1)) >= new Date(Date.UTC(maxMonth.getFullYear(), maxMonth.getMonth(), 1));
   }
   async function loadCalendar() {
     if (!state.selectedType) {
@@ -121,18 +97,8 @@
       renderCalendar();
       return;
     }
-    state.days = [];
-    $("#calendar-empty").hidden = true;
     $("#calendar-days").innerHTML = '<span class="booking-loading">Checking availability&hellip;</span>';
-    var items;
-    try {
-      items = await request(query("calendar", { type_id: state.selectedType.id, month: monthString(state.month) }));
-    } catch (error) {
-      renderCalendar();
-      $("#calendar-empty").hidden = true;
-      $("#calendar-days").innerHTML = '<span class="booking-empty">Availability could not be loaded. Please try again.</span>';
-      throw error;
-    }
+    var items = await request(query("calendar", { type_id: state.selectedType.id, month: monthString(state.month) }));
     state.days = items;
     if (state.selectedDate && !items.some(function (item) { return item.bookable_date === state.selectedDate; })) {
       state.selectedDate = "";
@@ -167,9 +133,15 @@
       $("#slots-hint").textContent = "Choose another available date to see appointment times.";
       return;
     }
-    list.innerHTML = state.slots.map(function (slot, index) {
-      return '<button class="slot-button' + (state.selectedSlot && state.selectedSlot.starts_at === slot.starts_at ? " is-selected" : "") + '" type="button" data-slot="' + index + '" aria-pressed="' + Boolean(state.selectedSlot && state.selectedSlot.starts_at === slot.starts_at) + '">' + escapeHtml(formatTime(slot.starts_at)) + "</button>";
-    }).join("");
+
+    list.innerHTML =
+      '<label for="available-time" class="time-select-label">Select an available time</label>' +
+      '<select id="available-time" class="slot-dropdown" aria-label="Select an available consultation time">' +
+      '<option value="">Choose a time</option>' +
+      state.slots.map(function (slot, index) {
+        return '<option value="' + index + '">' + escapeHtml(formatTime(slot.starts_at)) + '</option>';
+      }).join("") +
+      '</select>';
   }
   function summaryItem(label, value) {
     return '<div class="review-item"><span>' + escapeHtml(label) + "</span><b>" + escapeHtml(value) + "</b></div>";
@@ -208,33 +180,34 @@
       try { await loadCalendar(); } catch (error) { showError(error.message); }
     });
     $("#month-prev").addEventListener("click", async function () {
-      state.month.setUTCMonth(state.month.getUTCMonth() - 1);
+      state.month.setMonth(state.month.getMonth() - 1);
       try { await loadCalendar(); } catch (error) { showError(error.message); }
     });
     $("#month-next").addEventListener("click", async function () {
-      state.month.setUTCMonth(state.month.getUTCMonth() + 1);
+      state.month.setMonth(state.month.getMonth() + 1);
       try { await loadCalendar(); } catch (error) { showError(error.message); }
     });
     $("#calendar-days").addEventListener("click", async function (event) {
       var button = event.target.closest("[data-date]");
       if (!button || button.disabled || !state.selectedType) return;
       clearError();
-      try { await loadSlots(button.dataset.date); } catch (error) {
-        showError(error.message);
-        $("#slot-list").innerHTML = "";
-        $("#slots-hint").textContent = "We could not load times for this date. Please try again or choose another date.";
-      }
+      try { await loadSlots(button.dataset.date); } catch (error) { showError(error.message); $("#slot-list").innerHTML = ""; }
     });
-    $("#slot-list").addEventListener("click", function (event) {
-      var button = event.target.closest("[data-slot]");
-      if (!button) return;
-      state.selectedSlot = state.slots[Number(button.dataset.slot)];
-      renderSlots();
+    $("#slot-list").addEventListener("change", function (event) {
+      if (event.target.id !== "available-time") return;
+      var index = event.target.value;
+      state.selectedSlot = index === "" ? null : state.slots[Number(index)];
       updateSummary();
-      $("#client-form").hidden = false;
-      $("#review-panel").hidden = true;
-      updateSteps(2);
-      $("#client-form").scrollIntoView({ behavior: "smooth", block: "start" });
+
+      if (state.selectedSlot) {
+        $("#client-form").hidden = false;
+        $("#review-panel").hidden = true;
+        updateSteps(2);
+        $("#client-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        $("#client-form").hidden = true;
+        updateSteps(1);
+      }
     });
     $("#client-form").addEventListener("submit", function (event) {
       event.preventDefault();
