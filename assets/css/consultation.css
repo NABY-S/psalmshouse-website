@@ -42,6 +42,10 @@
 .slots-card .booking-kicker{margin-bottom:.35rem}
 .slots-hint{margin:.55rem 0;color:var(--muted);font-size:.84rem;line-height:1.45}
 .slot-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:.85rem}
+.slot-list .time-select-label,.slot-list .slot-dropdown{grid-column:1/-1}
+.time-select-label{color:var(--ink);font-size:.82rem;font-weight:700}
+.slot-dropdown{width:100%;padding:.75rem .85rem;border:1px solid #dfe1ed;border-radius:9px;background:#fff;color:var(--ink);font:600 .9rem var(--font-body)}
+.slot-dropdown:focus{border-color:var(--brand);outline:3px solid color-mix(in srgb,var(--brand) 18%,transparent)}
 .slot-button{padding:.62rem .4rem;border:1px solid #dfe1ed;border-radius:9px;background:#fff;color:var(--brand);font-size:.83rem;font-weight:700}
 .slot-button:hover,.slot-button.is-selected{border-color:var(--brand);background:var(--brand);color:#fff}
 .booking-loading,.booking-empty{grid-column:1/-1;padding:.9rem;border:1px dashed #dfe1ed;border-radius:10px;color:var(--muted);font-size:.85rem;text-align:center}
