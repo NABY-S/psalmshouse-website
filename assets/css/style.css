@@ -50,7 +50,8 @@ ul{margin:0;padding:0;list-style:none}
 .nav-toggle{display:none;background:none;border:0;color:var(--white);padding:.6rem;cursor:pointer;border-radius:8px}
 .nav-toggle svg{display:block}
 .nav>ul{display:flex;align-items:center;gap:.25rem}
-.nav a,.nav .dd-btn{color:var(--white);text-decoration:none;font:600 1rem/1 var(--font-body);padding:.9rem 1rem;border-radius:999px;display:inline-flex;align-items:center;gap:.4rem;background:none;border:0;cursor:pointer;position:relative}
+.nav>ul>li{flex:none}
+.nav a,.nav .dd-btn{color:var(--white);text-decoration:none;font:600 .95rem/1 var(--font-body);padding:.8rem .7rem;border-radius:999px;display:inline-flex;align-items:center;gap:.4rem;background:none;border:0;cursor:pointer;position:relative;white-space:nowrap}
 .nav a:hover,.nav .dd-btn:hover{background:rgba(255,255,255,.12);color:var(--white)}
 .nav a[aria-current="page"],.nav .has-dd.is-current>.dd-btn{background:rgba(255,255,255,.14)}
 .nav a[aria-current="page"]::after,.nav .has-dd.is-current>.dd-btn::after{content:"";position:absolute;left:1rem;right:1rem;bottom:.35rem;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--pink) 50%,var(--cyan) 50%)}
@@ -274,7 +275,7 @@ ul{margin:0;padding:0;list-style:none}
   .card:last-child{grid-column:1/-1}
   .values{grid-template-columns:repeat(2,1fr)}
 }
-@media (max-width:900px){
+@media (max-width:1100px){
   .nav-toggle{display:block}
   .nav{position:absolute;left:0;right:0;top:100%;background:var(--brand-deep);max-height:0;overflow:hidden;transition:max-height .3s ease}
   .nav.open{max-height:85vh;overflow:auto;box-shadow:0 20px 30px -10px rgba(0,0,0,.4)}

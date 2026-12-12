@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-PNXQ465H"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a Consultation | PsalmsHouse Consultancy</title>
+<meta name="description" content="Book a confidential consultation with PsalmsHouse Consultancy. Choose a service, date and time that works for you.">
+<meta name="theme-color" content="#1800AC">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="shortcut icon" href="assets/img/favicon.ico">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/consultation.css">
+<script src="assets/js/config.js"></script>
+<script defer src="assets/js/consultation.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="PsalmsHouse Consultancy home"><img src="assets/img/logo.webp" alt="PsalmsHouse Consultancy" width="745" height="233"></a>
+    <button class="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav class="nav" id="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li class="has-dd">
+          <button class="dd-btn" aria-expanded="false" aria-haspopup="true">About Us <svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
+          <div class="dd" role="menu">
+            <a role="menuitem" href="about.html#who-we-are">Who We Are<small>Our story, purpose and values</small></a>
+            <a role="menuitem" href="about.html#why-choose-us">Why Choose Us<small>Quality first. Always.</small></a>
+            <a role="menuitem" href="about.html#our-team">Our Team<small>Meet the Team Members</small></a>
+          </div>
+        </li>
+        <li><a href="services.html">Services</a></li>
+        <li><a href="events.html">PHC Research Institute</a></li>
+        <li><a href="contact.html">Contact Us</a></li>
+        <li><a class="btn-nav" href="book-consultation">Book a Consultation</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="banner">
+    <img src="assets/img/coverheader.webp" alt="" width="1600" height="900">
+    <div class="wrap">
+      <div class="crumbs"><a href="index.html">Home</a><span aria-hidden="true">/</span><span>Book a Consultation</span></div>
+      <h1>Book a Consultation</h1>
+      <p>Book a confidential conversation with our consultancy team. Choose the expertise you need and a time that suits you. Our team will review your request and confirm by email.</p>
+    </div>
+  </section>
+
+  <section class="booking-section">
+    <div class="wrap booking-layout">
+      <div class="booking-main">
+        <div class="booking-steps" aria-label="Booking progress">
+          <span class="is-current" data-step-indicator="1"><b>1</b> Choose a time</span><i></i>
+          <span data-step-indicator="2"><b>2</b> Your details</span><i></i>
+          <span data-step-indicator="3"><b>3</b> Review</span>
+        </div>
+        <div id="booking-alert" class="booking-alert" role="alert" hidden></div>
+
+        <section class="booking-panel" id="choose-panel">
+          <div class="booking-panel-title"><div><span class="booking-kicker">01 / Consultation</span><h2>Choose a consultation</h2></div></div>
+          <div class="consultation-types" id="consultation-types" aria-live="polite"><div class="booking-loading">Loading consultation options&hellip;</div></div>
+
+          <div class="booking-date-layout">
+            <div class="calendar-card">
+              <div class="calendar-heading"><div><span class="booking-kicker">02 / Date</span><h2>Choose a day</h2></div><div class="calendar-controls"><button type="button" id="month-prev" aria-label="Previous month">&larr;</button><span id="calendar-month" aria-live="polite"></span><button type="button" id="month-next" aria-label="Next month">&rarr;</button></div></div>
+              <div class="calendar-grid calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              <div class="calendar-grid calendar-days" id="calendar-days" role="group" aria-label="Available dates"></div>
+              <p class="calendar-legend"><span></span> Available dates · Times shown in Africa/Accra</p>
+            </div>
+            <div class="slots-card">
+              <span class="booking-kicker">03 / Time</span>
+              <h2 id="slots-title">Available times</h2>
+              <p id="slots-hint" class="slots-hint">Choose a consultation and an available date to see appointment times.</p>
+              <div class="slot-list" id="slot-list" role="group" aria-label="Available appointment times"></div>
+            </div>
+          </div>
+
+          <form id="client-form" class="client-form" novalidate hidden>
+            <span class="booking-kicker">04 / Your details</span>
+            <h2>Tell us a little about yourself</h2>
+            <p class="form-intro">We&rsquo;ll use these details to review your request and contact you with an update.</p>
+            <div class="booking-form-grid">
+              <div class="booking-field"><label for="full-name">Full name <b>*</b></label><input id="full-name" name="full_name" autocomplete="name" required minlength="2" maxlength="160"></div>
+              <div class="booking-field"><label for="email">Email address <b>*</b></label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+              <div class="booking-field"><label for="phone">Phone number <b>*</b></label><input id="phone" name="phone" type="tel" autocomplete="tel" required minlength="3" maxlength="40"></div>
+              <div class="booking-field"><label for="organization">Organization or company <span>Optional</span></label><input id="organization" name="organization" autocomplete="organization" maxlength="160"></div>
+              <div class="booking-field booking-field-full"><label for="topic">What would you like to focus on? <b>*</b></label><input id="topic" name="topic" required minlength="2" maxlength="160" placeholder="For example, financial reporting or leadership development"></div>
+              <div class="booking-field booking-field-full"><label for="description">Briefly tell us about your needs <b>*</b></label><textarea id="description" name="description" rows="4" required minlength="10" maxlength="3000" placeholder="Share a little context so we can make the conversation useful."></textarea><span class="field-count" id="description-count">0 / 3000</span></div>
+            </div>
+            <label class="booking-honeypot" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+            <div class="booking-actions"><button type="button" class="booking-button booking-button-secondary" id="back-to-time">Back to times</button><button type="submit" class="booking-button booking-button-primary">Review request <span aria-hidden="true">&rarr;</span></button></div>
+            <p class="privacy-note">Your information will only be used to respond to this consultation request. See our <a href="privacy.html">Privacy Policy</a>.</p>
+          </form>
+
+          <section class="booking-review" id="review-panel" hidden aria-labelledby="review-title">
+            <span class="booking-kicker">05 / Review</span>
+            <h2 id="review-title">Please review your request</h2>
+            <div id="review-details" class="review-details"></div>
+            <div class="booking-actions"><button type="button" class="booking-button booking-button-secondary" id="edit-request">Edit details</button><button type="button" class="booking-button booking-button-primary" id="submit-request">Send consultation request <span aria-hidden="true">&rarr;</span></button></div>
+            <p class="privacy-note">Submitting sends a request for manual review; the appointment is not confirmed until you receive our confirmation email.</p>
+          </section>
+        </section>
+
+        <section class="booking-confirmation" id="confirmation-panel" hidden aria-live="polite">
+          <div class="confirmation-check" aria-hidden="true">&#10003;</div><span class="booking-kicker">Request received</span>
+          <h2>Thank you. We&rsquo;ll be in touch.</h2>
+          <p>Your consultation request has been sent to our team for review. We&rsquo;ll email you once it has been approved. Your requested time is not confirmed until then.</p>
+          <div id="confirmation-summary" class="confirmation-summary"></div>
+          <a class="booking-button booking-button-secondary" href="index.html">Return to PsalmsHouse</a>
+        </section>
+      </div>
+
+      <aside class="booking-sidebar">
+        <div class="booking-summary-card">
+          <span class="booking-kicker">Your consultation</span>
+          <h2 id="summary-type">Choose a consultation</h2>
+          <p id="summary-description">Select a service, date and time to see your booking summary here.</p>
+          <div class="summary-detail"><span>Duration</span><b id="summary-duration">&mdash;</b></div>
+          <div class="summary-detail"><span>Date</span><b id="summary-date">&mdash;</b></div>
+          <div class="summary-detail"><span>Time</span><b id="summary-time">&mdash;</b></div>
+          <div class="summary-detail"><span>Time zone</span><b>Africa/Accra (GMT)</b></div>
+          <div class="summary-divider"></div>
+          <p class="summary-footnote">All requests are reviewed by our team. You&rsquo;ll receive an email acknowledgement and a separate confirmation once approved.</p>
+        </div>
+        <div class="booking-help"><span class="help-icon" aria-hidden="true">?</span><div><h3>Need help choosing?</h3><p>Tell us what you&rsquo;re working through and our team will help identify the right conversation.</p><a href="contact.html">Contact our team <span aria-hidden="true">&rarr;</span></a></div></div>
+      </aside>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap foot">
+    <div>
+      <img src="assets/img/logo.webp" alt="PsalmsHouse Consultancy" width="745" height="233" loading="lazy">
+      <p>An independent corporate training and consulting firm helping organizations create meaningful and lasting change.</p>
+    </div>
+    <nav class="quick" aria-label="Quick links">
+      <h4>Quick links</h4>
+      <div class="quick-cols">
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="about.html#who-we-are">Who We Are</a></li>
+          <li><a href="about.html#why-choose-us">Why Choose Us</a></li>
+        </ul>
+        <ul>
+          <li><a href="about.html#our-team">Our Team</a></li>
+          <li><a href="services.html">Services</a></li>
+          <li><a href="book-consultation">Book a Consultation</a></li>
+          <li><a href="contact.html">Contact Us</a></li>
+        </ul>
+      </div>
+    </nav>
+    <div class="foot-academy">
+      <h4>Academy</h4>
+      <a href="events.html">PHC Research Institute</a>
+    </div>
+    <div>
+      <h4>Company</h4>
+      <address>
+        <span>Phone:<br><a href="tel:+233200863080">+233 0200863080</a></span>
+        <span>Email:<br><a href="mailto:info@psalmshouse.com">info@psalmshouse.com</a></span>
+        <span>PsalmsHouse Consultancy<br>P. O. Box CT 10898<br>Cantonments, Accra</span>
+      </address>
+    </div>
+    <div class="foot-social">
+      <h4>Follow Us</h4>
+      <a class="social-link" href="https://www.linkedin.com/company/psalmshouse-consultancy/" target="_blank" rel="noopener noreferrer" aria-label="PsalmsHouse Consultancy on LinkedIn">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="3"/><circle cx="6" cy="6" r="1" class="social-dot"/><path d="M5 8h2v7H5zm4 0h2v1c.6-.8 1.3-1.2 2.3-1.2 2 0 2.7 1.3 2.7 3.3V15h-2v-3.4c0-1-.3-1.8-1.3-1.8s-1.7.7-1.7 1.8V15H9z"/></svg>
+      </a>
+    </div>
+  </div>
+  <div class="legal"><div class="wrap legal-in">
+    <span>&copy; <span id="yr">2026</span> PsalmsHouse Consultancy. All rights reserved.</span>
+    <nav class="legal-links" aria-label="Legal"><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a></nav>
+    <span class="dev">Developed by The Consultant</span>
+    <button class="to-top" type="button" aria-label="Back to top"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </div></div>
+</footer>
+<a class="wa" href="https://wa.me/233200863080?text=Hello%20PsalmsHouse%20Consultancy%2C%20I%27d%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path fill="#fff" d="M16.01 3C8.84 3 3.02 8.82 3.02 15.98c0 2.29.6 4.52 1.74 6.49L3 29l6.7-1.73a12.95 12.95 0 006.3 1.61h.01c7.16 0 12.98-5.82 12.98-12.98C29 8.74 23.18 3 16.01 3zm0 23.7h-.01a10.7 10.7 0 01-5.45-1.49l-.39-.23-3.98 1.03 1.06-3.88-.25-.4a10.67 10.67 0 01-1.64-5.7c0-5.9 4.8-10.7 10.7-10.7 2.86 0 5.54 1.11 7.56 3.14a10.62 10.62 0 013.13 7.57c0 5.9-4.8 10.66-10.73 10.66zm5.87-8c-.32-.16-1.9-.94-2.2-1.05-.3-.11-.51-.16-.73.16-.21.32-.83 1.05-1.02 1.26-.19.21-.38.24-.7.08-.32-.16-1.36-.5-2.59-1.6-.96-.85-1.6-1.9-1.79-2.22-.19-.32-.02-.5.14-.66.14-.14.32-.38.48-.57.16-.19.21-.32.32-.54.11-.21.05-.4-.03-.56-.08-.16-.73-1.76-1-2.4-.26-.63-.53-.54-.73-.55h-.62c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.67s1.15 3.1 1.31 3.31c.16.21 2.26 3.45 5.47 4.84.76.33 1.36.53 1.82.68.77.24 1.46.21 2.01.13.61-.09 1.9-.78 2.17-1.53.27-.75.27-1.39.19-1.53-.08-.13-.29-.21-.61-.37z"/></svg>
+</a>
+<script src="assets/js/main.js?v=20261127-smooth-stats"></script>
+<script>document.getElementById("yr").textContent=new Date().getFullYear();</script>
+</body>
+</html>

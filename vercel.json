@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/book-consultation",
+      "destination": "/book-consultation.html"
+    }
+  ]
+}

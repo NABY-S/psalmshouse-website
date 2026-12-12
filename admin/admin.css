@@ -100,6 +100,7 @@ td .t{font-weight:700}td .s{color:var(--muted);font-size:.85rem}
 .acts{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}
 .badge{display:inline-block;border-radius:999px;padding:.15rem .65rem;font-size:.78rem;font-weight:700;white-space:nowrap}
 .s-draft{background:#E8E9F4;color:var(--muted)}.s-pending{background:#FFF3D6;color:#7A5600}.s-scheduled{background:#EDE7FF;color:#4B2FB8}.s-published{background:#E6F9EE;color:var(--ok)}.s-cancelled{background:#FFE9F4;color:#8C1250}.s-upcoming{background:#E3F7FF;color:#0B6C8F}.s-ongoing{background:#E6F9EE;color:var(--ok)}.s-past{background:#E8E9F4;color:var(--muted)}
+.s-confirmed,.s-completed{background:#E6F9EE;color:var(--ok)}.s-rescheduled{background:#E3F7FF;color:#0B6C8F}.s-rejected{background:#FFE9F4;color:#8C1250}
 .empty{text-align:center;padding:2.5rem 1rem;color:var(--muted)}.empty h3{color:var(--ink);margin-bottom:.4rem}
 .skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--mist),#fff,var(--mist));background-size:200% 100%;animation:sk 1.2s infinite;margin:.6rem 0}
 @keyframes sk{to{background-position:-200% 0}}
@@ -120,6 +121,7 @@ td .t{font-weight:700}td .s{color:var(--muted);font-size:.85rem}
 @keyframes ti{from{transform:translateY(10px);opacity:0}}
 .note{background:var(--mist);border-left:5px solid var(--cyan);border-radius:8px;padding:.9rem 1rem;margin-bottom:1rem}
 .note.warn{background:#FFF8E1;border-color:#F2D77A}
+.consult-booking{margin:0 0 .8rem}.consult-booking-top,.consult-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}.consult-booking-top h3{font-size:1.05rem;margin-bottom:.25rem}.consult-booking-top>div>span,.consult-booking-meta,.consult-hour small{color:var(--muted);font-size:.84rem}.consult-booking-meta{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin:.9rem 0}.consult-booking details{margin:.5rem 0;color:var(--muted);font-size:.9rem}.consult-booking details summary{cursor:pointer;font-weight:600;color:var(--brand)}.consult-booking details p{white-space:pre-wrap;overflow-wrap:anywhere}.consult-booking .acts{justify-content:flex-start}.consult-section-head h2{margin-bottom:.25rem}.consult-section-head p{margin:0 0 1rem;color:var(--muted);font-size:.88rem}.consult-type-form{margin:1rem 0;padding:1rem}.consult-type-form h3{margin:0 0 .8rem}.consult-inline{display:inline-flex;align-items:center;gap:.45rem;margin:0 .7rem .8rem 0;font-size:.88rem}.consult-inline input{width:auto}.consult-hour{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 0;border-bottom:1px solid var(--mist)}.consult-hour span{display:grid;gap:.2rem}.consult-hours-list{margin-top:1rem}.consult-note-label{display:block;font-weight:700}
 code{background:var(--mist);padding:.1rem .4rem;border-radius:5px;font-size:.9em}
 @media (max-width:960px){
   .shell{grid-template-columns:1fr}

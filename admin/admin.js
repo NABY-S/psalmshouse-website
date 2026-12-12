@@ -51,6 +51,7 @@
     categories: I('<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1"/>'),
     media: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>'),
     registrations: I('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9"/>'),
+    consultations: I('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h7"/>'),
     administrators: I('<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 100-6M22 21c0-3-2-5-5-5.5"/>'),
     logs: I('<path d="M4 6h16M4 12h16M4 18h10"/>'),
     settings: I('<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14 3h-4l-.6 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2L10 21h4l.6-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>'),
@@ -91,6 +92,29 @@
     if (!r.ok) { var m = "Request failed (" + r.status + ")"; try { var j = await r.json(); m = j.message || j.msg || j.error_description || m; } catch (e) {} var er = new Error(m); er.status = r.status; throw er; }
     if (r.status === 204) return null;
     return (r.headers.get("content-type") || "").indexOf("json") >= 0 ? r.json() : r.text();
+  }
+  async function consultationRequest(resource, payload, filters, retry) {
+    if (DEMO) throw new Error("Consultation booking management requires the live Supabase connection.");
+    var params = new URLSearchParams({ admin: "1" });
+    if (resource) params.set("resource", resource);
+    Object.keys(filters || {}).forEach(function (key) { if (filters[key]) params.set(key, filters[key]); });
+    var url = URLB + "/functions/v1/consultation-api?" + params.toString();
+    var response = await fetch(url, {
+      method: payload ? "POST" : "GET",
+      headers: {
+        apikey: AKEY,
+        Authorization: "Bearer " + (sess ? sess.access_token : ""),
+        "Content-Type": "application/json",
+      },
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    if (response.status === 401 && sess && !retry) {
+      await refresh();
+      return consultationRequest(resource, payload, filters, true);
+    }
+    var result = await response.json().catch(function () { return {}; });
+    if (!response.ok) throw new Error(result.error || result.message || "Consultation request failed.");
+    return result;
   }
   async function loadProfile() {
     var sub = jwtSub(sess.access_token), rows = await sb("/rest/v1/users?authentication_id=eq." + sub + "&select=*");
@@ -148,6 +172,7 @@
     async deleteUser(id) { if (DEMO) { var d = ddb(); d.users = d.users.filter(function (x) { return x.id !== id; }); dsave(); return; } await sb("/rest/v1/users?id=eq." + id, { method: "DELETE" }); },
     async logs() { if (DEMO) return ddb().logs.map(function (l) { return Object.assign({}, l, { who: l.user_name }); }); var r = await sb("/rest/v1/activity_logs?select=*,users(full_name,email)&order=timestamp.desc&limit=200"); return r.map(function (l) { l.who = l.users ? (l.users.full_name || l.users.email) : "System"; return l; }); },
     async regs() { if (DEMO) return ddb().registrations.slice(); return sb("/rest/v1/registrations?select=*&order=created_at.desc"); },
+    async consultation(resource, payload, filters) { return consultationRequest(resource, payload, filters); },
     async media() { if (DEMO) return ddb().media.slice().reverse(); var r = await sb("/storage/v1/object/list/event-media", { method: "POST", json: { prefix: "", limit: 200, sortBy: { column: "created_at", order: "desc" } } }); return r.filter(function (f) { return f.name && f.id; }).map(function (f) { return { name: f.name, url: URLB + "/storage/v1/object/public/event-media/" + encodeURIComponent(f.name), created_at: f.created_at }; }); },
     async upload(file) {
       if (file.size > 8 * 1024 * 1024) throw new Error("File is larger than 8 MB.");
@@ -170,7 +195,7 @@
   };
 
   /* ================= shell + routing ================= */
-  var NAV = [["overview", "Overview", function () { return true; }], ["events", "Events", function () { return true; }], ["calendar", "Calendar", isManager], ["categories", "Categories", function () { return true; }], ["media", "Media Library", function () { return true; }], ["registrations", "Registrations", isManager], ["administrators", "Administrators", isSuper], ["logs", "Activity Logs", isManager], ["settings", "Settings", function () { return true; }]];
+  var NAV = [["overview", "Overview", function () { return true; }], ["events", "Events", function () { return true; }], ["calendar", "Calendar", isManager], ["categories", "Categories", function () { return true; }], ["media", "Media Library", function () { return true; }], ["registrations", "Registrations", isManager], ["consultations", "Consultations", isManager], ["administrators", "Administrators", isSuper], ["logs", "Activity Logs", isManager], ["settings", "Settings", function () { return true; }]];
   function shell(route, inner) {
     var nav = NAV.filter(function (n) { return n[2](); }).map(function (n) { return '<a href="#/' + n[0] + '" class="' + (route === n[0] ? "on" : "") + '">' + ICONS[n[0]] + n[1] + "</a>"; }).join("");
     $("#app").innerHTML = '<div class="shell"><aside class="side" id="side"><div class="side-head"><a class="logo" href="#/overview"><img src="img/logo.webp" alt="PsalmsHouse Consultancy" width="745" height="233"></a><button type="button" class="side-close" id="side-close" aria-label="Close navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><nav aria-label="Dashboard">' + nav + '</nav><div class="out"><button type="button" id="logout">' + ICONS.logout + 'Logout</button></div></aside><div class="main"><header class="top"><button class="menu-btn" id="menu" aria-label="Open navigation" aria-controls="side" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="role-tag">' + esc(ROLES[me.role]) + '</span><div class="who"><div style="text-align:right"><b>' + esc(me.full_name || me.email) + "</b><small>" + esc(me.email) + '</small></div><span class="av">' + esc((me.full_name || me.email).charAt(0).toUpperCase()) + '</span></div></header><main class="content" id="view"><div class="skel" style="width:40%;height:28px"></div><div class="skel"></div><div class="skel"></div><div class="skel" style="width:70%"></div></main></div></div>';
@@ -408,6 +433,107 @@
   routes.registrations = async function (v) {
     var rows = await API.regs(), evs = await API.events();
     v.innerHTML = header("Registrations", "Participants registered through the event pages.") + (rows.length ? '<div class="tw"><table><thead><tr><th>Participant</th><th>Event</th><th>Status</th><th>Payment</th><th>Date</th></tr></thead><tbody>' + rows.map(function (r) { var e = evs.filter(function (x) { return x.id === r.event_id; })[0]; return "<tr><td><div class=\"t\">" + esc(r.participant_name) + '</div><div class="s">' + esc(r.email) + " " + esc(r.phone) + "</div></td><td>" + esc(e ? e.title : "-") + "</td><td>" + esc(r.registration_status === "confirmed" ? "Confirmed" : r.registration_status === "pending" && r.payment_status === "pending" ? "Awaiting payment" : r.registration_status) + "</td><td>" + esc(r.payment_status === "not_required" ? "Not required" : r.payment_status) + "</td><td>" + esc(fmtDT(r.created_at)) + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<div class="card empty"><h3>No registrations yet</h3>Registrations submitted from published event pages will appear here.</div>');
+  };
+
+  routes.consultations = async function (v) {
+    if (!isManager()) { v.innerHTML = '<div class="alert bad">You are not authorised to manage consultation bookings.</div>'; return; }
+    var result = await Promise.all([
+      API.consultation("bookings"),
+      API.consultation("types"),
+      API.consultation("availability"),
+      API.consultation("settings")
+    ]);
+    var bookings = result[0] || [], types = result[1] || [], hours = result[2] || [], settings = result[3] || {};
+    var weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    var typeForms = types.map(function (item) {
+      return '<form class="card consult-type-form" data-id="' + esc(item.id) + '"><div class="grid2"><div class="field"><label>Name</label><input name="name" value="' + esc(item.name) + '" maxlength="100" required></div><div class="field"><label>Duration</label><select name="duration_minutes">' + [15,30,45,60,90,120,180,240].map(function (n) { return '<option value="' + n + '"' + (+item.duration_minutes === n ? " selected" : "") + ">" + n + " minutes</option>"; }).join("") + '</select></div></div><div class="field"><label>Description</label><textarea name="description" rows="2" maxlength="500">' + esc(item.description) + '</textarea></div><label class="consult-inline"><input type="checkbox" name="active" ' + (item.active ? "checked" : "") + '> Available to book</label> <button class="btn btn-ghost btn-sm">Save type</button></form>';
+    }).join("");
+    var hoursHtml = hours.map(function (item) {
+      return '<div class="consult-hour"><span><b>' + esc(item.specific_date || weekdays[Number(item.day_of_week)]) + (item.specific_date ? " (date override)" : "") + '</b><small>' + (item.is_available ? esc(String(item.start_time).slice(0, 5) + "–" + String(item.end_time).slice(0, 5)) : "Closed") + '</small></span><button type="button" class="btn btn-danger btn-sm" data-hour-delete="' + esc(item.id) + '">Remove</button></div>';
+    }).join("");
+    v.innerHTML = header("Consultations", "Review booking requests, manage appointments and configure availability.") +
+      '<section class="card"><div class="consult-section-head"><div><h2>Booking requests</h2><p>Appointment times are shown in Africa/Accra.</p></div><a class="btn btn-ghost btn-sm" href="' + esc((CFG.PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "") + "/book-consultation") + '" target="_blank" rel="noopener">Open booking page</a></div><div class="tools"><label>Status <select id="consult-status"><option value="">All statuses</option>' + ["pending","confirmed","rescheduled","cancelled","completed","rejected"].map(function (s) { return '<option value="' + s + '">' + s.charAt(0).toUpperCase() + s.slice(1) + "</option>"; }).join("") + '</select></label><label>Date <input id="consult-date" type="date"></label><span id="consult-count"></span></div><div id="consult-bookings"></div></section>' +
+      '<section class="card"><h2>Consultation types</h2><p class="hint">Update existing types or add a new consultation.</p>' + typeForms + '<form class="card consult-type-form" data-id=""><h3>Add a consultation type</h3><div class="grid2"><div class="field"><label>Name</label><input name="name" maxlength="100" required></div><div class="field"><label>Duration</label><select name="duration_minutes">' + [15,30,45,60,90,120,180,240].map(function (n) { return '<option value="' + n + '"' + (n === 30 ? " selected" : "") + ">" + n + " minutes</option>"; }).join("") + '</select></div></div><div class="field"><label>Description</label><textarea name="description" rows="2" maxlength="500"></textarea></div><button class="btn btn-primary btn-sm">Add consultation type</button></form></section>' +
+      '<section class="card"><h2>Working hours and date overrides</h2><p class="hint">A date-specific entry overrides recurring weekly availability for that date.</p><form id="consult-hours-form"><div class="grid3"><div class="field"><label>Weekly day</label><select name="day_of_week">' + weekdays.map(function (day, index) { return '<option value="' + index + '">' + day + "</option>"; }).join("") + '</select></div><div class="field"><label>Start time</label><input name="start_time" type="time" value="09:00"></div><div class="field"><label>End time</label><input name="end_time" type="time" value="17:00"></div></div><div class="grid2"><div class="field"><label>Specific date (optional)</label><input name="specific_date" type="date"></div><div class="field"><label>Availability</label><select name="closed"><option value="false">Available during these hours</option><option value="true">Closed all day</option></select></div></div><button class="btn btn-primary btn-sm">Add availability</button></form><div class="consult-hours-list">' + (hoursHtml || '<p class="hint">No availability configured.</p>') + '</div></section>' +
+      '<section class="card"><h2>Booking settings</h2><form id="consult-settings-form"><div class="grid3"><div class="field"><label>Minimum notice (hours)</label><input name="booking_notice_hours" type="number" min="0" max="720" value="' + esc(settings.booking_notice_hours) + '" required></div><div class="field"><label>Booking window (days)</label><input name="booking_window_days" type="number" min="1" max="365" value="' + esc(settings.booking_window_days) + '" required></div><div class="field"><label>Buffer (minutes)</label><input name="buffer_minutes" type="number" min="0" max="240" value="' + esc(settings.buffer_minutes) + '" required></div></div><div class="field"><label>Administrator notification email</label><input name="administrator_email" type="email" value="' + esc(settings.administrator_email) + '" required></div><p class="hint">Timezone: Africa/Accra · Approval: manual</p><button class="btn btn-primary btn-sm">Save settings</button></form></section>';
+
+    function renderBookings() {
+      var selectedStatus = $("#consult-status").value, selectedDate = $("#consult-date").value;
+      var rows = bookings.filter(function (booking) {
+        return (!selectedStatus || booking.status === selectedStatus) &&
+          (!selectedDate || isoToZoned(booking.starts_at, "Africa/Accra").d === selectedDate);
+      });
+      $("#consult-count").textContent = rows.length + (rows.length === 1 ? " booking" : " bookings");
+      $("#consult-bookings").innerHTML = rows.length ? rows.map(function (booking) {
+        var typeName = booking.consultation_types ? booking.consultation_types.name : "Consultation";
+        var buttons = "";
+        if (["pending","rescheduled"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-primary btn-sm" data-consult-action="approve" data-id="' + esc(booking.id) + '">Approve</button>';
+        if (booking.status === "pending") buttons += '<button type="button" class="btn btn-danger btn-sm" data-consult-action="reject" data-id="' + esc(booking.id) + '">Reject</button>';
+        if (["pending","confirmed","rescheduled"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="reschedule" data-id="' + esc(booking.id) + '">Reschedule</button><button type="button" class="btn btn-danger btn-sm" data-consult-action="cancel" data-id="' + esc(booking.id) + '">Cancel</button>';
+        if (["confirmed","rescheduled"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="complete" data-id="' + esc(booking.id) + '">Complete</button>';
+        buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="meeting" data-id="' + esc(booking.id) + '">Meeting link</button><button type="button" class="btn btn-ghost btn-sm" data-consult-action="notes" data-id="' + esc(booking.id) + '">Private notes</button>';
+        return '<article class="card consult-booking"><div class="consult-booking-top"><div><h3>' + esc(booking.full_name) + '</h3><span>' + esc(booking.email) + " · " + esc(booking.phone) + '</span></div><span class="badge s-' + esc(booking.status) + '">' + esc(booking.status) + '</span></div><div class="consult-booking-meta"><span><b>' + esc(typeName) + '</b></span><span>' + esc(fmtDT(booking.starts_at, "Africa/Accra")) + ' · ' + esc(booking.duration_minutes) + ' min</span><span>Topic: ' + esc(booking.topic) + '</span>' + (booking.organization ? '<span>Organization: ' + esc(booking.organization) + '</span>' : "") + '</div><details><summary>Request details and private notes</summary><p>' + esc(booking.description) + '</p><p><b>Private notes:</b> ' + esc(booking.admin_notes || "None") + '</p>' + (booking.meeting_url ? '<p><a href="' + esc(booking.meeting_url) + '" target="_blank" rel="noopener">Open meeting link</a></p>' : "") + '</details><div class="acts">' + buttons + '</div></article>';
+      }).join("") : '<div class="card empty"><h3>No matching bookings</h3>Try a different status or date filter.</div>';
+    }
+    renderBookings();
+    $("#consult-status").onchange = renderBookings;
+    $("#consult-date").onchange = renderBookings;
+
+    v.addEventListener("submit", async function (event) {
+      var form = event.target.closest(".consult-type-form, #consult-hours-form, #consult-settings-form");
+      if (!form) return;
+      event.preventDefault();
+      var values = new FormData(form), payload;
+      try {
+        if (form.matches(".consult-type-form")) {
+          payload = { action: "save_type", id: form.dataset.id || null, name: String(values.get("name") || "").trim(), description: String(values.get("description") || "").trim(), duration_minutes: Number(values.get("duration_minutes")), active: form.dataset.id ? values.has("active") : true };
+        } else if (form.id === "consult-hours-form") {
+          payload = { action: "add_availability", day_of_week: Number(values.get("day_of_week")), specific_date: String(values.get("specific_date") || "") || null, is_available: values.get("closed") !== "true", start_time: values.get("start_time"), end_time: values.get("end_time") };
+        } else {
+          payload = { action: "save_settings", booking_notice_hours: Number(values.get("booking_notice_hours")), booking_window_days: Number(values.get("booking_window_days")), buffer_minutes: Number(values.get("buffer_minutes")), administrator_email: String(values.get("administrator_email") || "").trim() };
+        }
+        await API.consultation(null, payload);
+        toast("Consultation settings saved.");
+        route_();
+      } catch (error) { toast(error.message, true); }
+    });
+    v.addEventListener("click", async function (event) {
+      var remove = event.target.closest("[data-hour-delete]");
+      if (remove) {
+        if (!(await confirmBox("Remove availability?", "Clients will no longer be able to book this period.", "Remove", true))) return;
+        try { await API.consultation(null, { action: "delete_availability", id: remove.dataset.hourDelete }); toast("Availability removed."); route_(); }
+        catch (error) { toast(error.message, true); }
+        return;
+      }
+      var button = event.target.closest("[data-consult-action]");
+      if (!button) return;
+      var booking = bookings.find(function (item) { return item.id === button.dataset.id; });
+      if (!booking) return;
+      var action = button.dataset.consultAction, payload = { action: action, booking_id: booking.id };
+      if (action === "reschedule") {
+        var local = isoToZoned(booking.starts_at, "Africa/Accra");
+        var value = prompt("New appointment date and time in Accra (YYYY-MM-DDTHH:mm):", local.d + "T" + local.t);
+        if (!value) return;
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) { toast("Use YYYY-MM-DDTHH:mm.", true); return; }
+        payload.starts_at = zonedToIso(value.slice(0, 10), value.slice(11), "Africa/Accra");
+      } else if (action === "notes") {
+        payload.admin_notes = prompt("Private administrative notes:", booking.admin_notes || "");
+        if (payload.admin_notes === null) return;
+      } else if (action === "meeting") {
+        payload.meeting_url = prompt("HTTPS meeting link:", booking.meeting_url || "");
+        if (payload.meeting_url === null) return;
+      } else {
+        var labels = { approve: "Approve this request?", reject: "Reject this request?", cancel: "Cancel this appointment?", complete: "Mark this consultation completed?" };
+        if (!(await confirmBox("Update consultation", labels[action], "Continue", action === "reject" || action === "cancel"))) return;
+      }
+      button.disabled = true;
+      try {
+        var result = await API.consultation(null, payload);
+        (result.warnings || []).forEach(function (warning) { toast(warning, true); });
+        if (!result.warnings || !result.warnings.length) toast("Consultation updated.");
+        route_();
+      } catch (error) { toast(error.message, true); button.disabled = false; }
+    });
   };
 
   routes.administrators = async function (v) {
