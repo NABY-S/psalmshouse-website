@@ -5,9 +5,20 @@
   var apiKey = cfg.SUPABASE_ANON_KEY || "";
   var apiUrl = base + "/functions/v1/consultation-api";
   var $ = function (selector) { return document.querySelector(selector); };
+  function dateInTimezone(date, timezone) {
+    var parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(date);
+    var values = {};
+    parts.forEach(function (part) { values[part.type] = Number(part.value); });
+    return new Date(Date.UTC(values.year, values.month - 1, values.day));
+  }
+  var todayInAccra = dateInTimezone(new Date(), "Africa/Accra");
   var state = {
     types: [], selectedType: null, days: [], selectedDate: "", slots: [],
-    selectedSlot: null, month: new Date(), settings: { timezone: "Africa/Accra" },
+    selectedSlot: null,
+    month: new Date(Date.UTC(todayInAccra.getUTCFullYear(), todayInAccra.getUTCMonth(), 1)),
+    settings: { timezone: "Africa/Accra" },
     formData: null, review: false, submitting: false,
   };
   var alertBox = $("#booking-alert");
@@ -20,7 +31,7 @@
   function dayString(year, month, day) {
     return year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   }
-  function monthString(date) { return dayString(date.getFullYear(), date.getMonth(), 1); }
+  function monthString(date) { return dayString(date.getUTCFullYear(), date.getUTCMonth(), 1); }
   function showError(message) {
     alertBox.textContent = message;
     alertBox.hidden = !message;
@@ -69,26 +80,31 @@
     });
   }
   function renderCalendar() {
-    var year = state.month.getFullYear(), month = state.month.getMonth();
-    var title = new Intl.DateTimeFormat("en-GH", { month: "long", year: "numeric" }).format(state.month);
+    var year = state.month.getUTCFullYear(), month = state.month.getUTCMonth();
+    var title = new Intl.DateTimeFormat("en-GH", { month: "long", year: "numeric", timeZone: "UTC" }).format(state.month);
     $("#calendar-month").textContent = title;
     var monthStart = new Date(Date.UTC(year, month, 1));
     var offset = (monthStart.getUTCDay() + 6) % 7;
     var count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     var days = new Map(state.days.map(function (item) { return [item.bookable_date, Number(item.slots_count)]; }));
+    var today = dateInTimezone(new Date(), state.settings.timezone || "Africa/Accra");
     var cells = [];
     for (var blank = 0; blank < offset; blank++) cells.push("<span></span>");
     for (var day = 1; day <= count; day++) {
-      var date = dayString(year, month, day), available = days.has(date);
+      var date = dayString(year, month, day);
+      var available = days.has(date) && new Date(Date.UTC(year, month, day)) >= today;
       var attributes = available
         ? ' class="is-available' + (state.selectedDate === date ? " is-selected" : "") + '" aria-label="' + escapeHtml(formatDate(date) + ", " + days.get(date) + " available times") + '" aria-pressed="' + (state.selectedDate === date) + '"'
         : ' disabled aria-label="' + date + ', unavailable"';
       cells.push('<button type="button" data-date="' + date + '"' + attributes + ">" + day + "</button>");
     }
     $("#calendar-days").innerHTML = cells.join("");
-    $("#month-prev").disabled = monthStart <= new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), 1));
-    var maxMonth = new Date(); maxMonth.setDate(1); maxMonth.setMonth(maxMonth.getMonth() + Number(state.settings.booking_window_days || 60));
-    $("#month-next").disabled = new Date(Date.UTC(year, month, 1)) >= new Date(Date.UTC(maxMonth.getFullYear(), maxMonth.getMonth(), 1));
+    $("#month-prev").disabled = monthStart <= new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+    var maxDate = new Date(Date.UTC(
+      today.getUTCFullYear(), today.getUTCMonth(),
+      today.getUTCDate() + Number(state.settings.booking_window_days || 60)
+    ));
+    $("#month-next").disabled = monthStart >= new Date(Date.UTC(maxDate.getUTCFullYear(), maxDate.getUTCMonth(), 1));
   }
   async function loadCalendar() {
     if (!state.selectedType) {
@@ -173,11 +189,11 @@
       try { await loadCalendar(); } catch (error) { showError(error.message); }
     });
     $("#month-prev").addEventListener("click", async function () {
-      state.month.setMonth(state.month.getMonth() - 1);
+      state.month.setUTCMonth(state.month.getUTCMonth() - 1);
       try { await loadCalendar(); } catch (error) { showError(error.message); }
     });
     $("#month-next").addEventListener("click", async function () {
-      state.month.setMonth(state.month.getMonth() + 1);
+      state.month.setUTCMonth(state.month.getUTCMonth() + 1);
       try { await loadCalendar(); } catch (error) { showError(error.message); }
     });
     $("#calendar-days").addEventListener("click", async function (event) {

@@ -309,6 +309,29 @@ ul{margin:0;padding:0;list-style:none}
   .frame .inset{width:44%;right:-6px}
   .rev .frame .inset{left:-6px}
 }
+
+/* Compact footer details and round LinkedIn connect link */
+.header-topline,.header-contact{display:none}
+.site-header .header-wrap{display:flex;height:var(--header-h)}
+.header-main,.nav-row{display:contents}
+.foot{font-size:.88rem}
+.foot p,.foot ul,.foot address{font-size:.86rem}
+.foot h4{font-size:1rem;margin-bottom:.75rem}
+.foot address{line-height:1.55}
+.foot .social-link{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.6)}
+.foot .social-link svg{width:19px;height:19px}
+
+/* Simple office information card on the contact page */
+.contact-grid{gap:clamp(1.5rem,3vw,2.5rem)}
+.contact-office{padding:clamp(1.2rem,2.4vw,1.8rem);border:1px solid var(--line);border-radius:12px;background:var(--mist)}
+.contact-office h2{margin-bottom:.35rem;font-size:1.35rem}
+.contact-office>p{margin:0 0 1.15rem;color:var(--muted);font-size:.88rem}
+.contact-office .info{gap:0}
+.contact-office .info li{padding:.9rem 0;border:0;border-bottom:1px solid rgba(13,0,102,.1);border-radius:0;background:transparent}
+.contact-office .info li:last-child{border-bottom:0}
+.contact-office .info .ic{width:38px;height:38px;border-radius:50%}
+.contact-office .info h3{font-size:.9rem}
+.contact-office .info p,.contact-office .info a{font-size:.88rem;line-height:1.5}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

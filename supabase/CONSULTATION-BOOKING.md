@@ -17,9 +17,19 @@ Extended existing files:
 
 The existing Supabase sign-in flow and `users` role table remain unchanged. `super_admin` and `event_admin` can manage bookings; editors cannot access the consultation dashboard or API.
 
-## 1. Apply the database migration
+## 1. Preserve the existing database
 
-Back up the Supabase project, then run `migrations/20261212_consultation_bookings.sql` in the Supabase SQL Editor. It creates the consultation tables, indexes, policies and RPCs, and seeds the four requested consultation types plus weekday hours of 09:00–17:00 in Africa/Accra. Adjust those initial hours in the admin dashboard after deployment.
+The consultation schema is already installed and configured. **Do not rerun**
+`migrations/20261212_consultation_bookings.sql`, and do not drop, recreate, or
+replace existing consultation tables, functions, triggers, policies, or booking
+data. The public booking API uses the existing `consultation_types`,
+`consultation_settings`, `consultation_availability`, `consultation_bookings`,
+and `consultation_rate_limits` objects.
+
+The migration file is retained as historical project context; it is not a
+deployment step. If a future feature is confirmed to need a schema change,
+prepare a separate additive migration for review and get approval before
+executing it.
 
 Public booking submissions and slot availability go through the Edge Function; anonymous users are not granted direct booking-table access. Keep the service-role key exclusively in Supabase Edge Function secrets.
 
@@ -57,9 +67,29 @@ Google credentials and refresh tokens are read only by the server-side function.
 
 ## 4. Deploy the site and email
 
-Deploy the static site to Vercel as usual. `vercel.json` maps `/book-consultation` to the static booking page. The function URL is derived from the existing public Supabase configuration.
+Deploy the static site from the repository root to Vercel. The root
+`vercel.json` maps `/book-consultation` to `book-consultation.html`; the booking
+HTML, its CSS and JavaScript, and `assets/js/config.js` must all be included in
+the deployment.
 
-Verify the sender domain in Resend and set the matching `EMAIL_FROM`. The client receives a pending acknowledgement on submission, then a separate email when a manager approves, reschedules or cancels. Administrators receive a new-request notice and cancellation/reschedule notices.
+If `/book-consultation` returns Vercel's `404: NOT_FOUND`, verify that the
+Vercel project's **Root Directory** is the repository root, confirm the
+deployment includes `book-consultation.html` and `vercel.json`, and redeploy the
+latest commit. The existing Supabase API can return consultation types and
+availability even while a stale or misconfigured Vercel deployment is missing
+the public page.
+
+For local or preview-domain testing, the Edge Function accepts the production
+domains by default. To allow one additional exact origin, set the Supabase
+Function secret `ALLOWED_ORIGIN` to that origin (for example, the exact Vercel
+preview URL) and redeploy the function. Do not use a wildcard origin.
+
+The function URL is derived from the existing public Supabase configuration.
+
+Verify the sender domain in Resend and set the matching `EMAIL_FROM`. The client
+receives a pending acknowledgement on submission, then a separate email when a
+manager approves, reschedules or cancels. Administrators receive a new-request
+notice and cancellation/reschedule notices.
 
 ## 5. Admin access
 
