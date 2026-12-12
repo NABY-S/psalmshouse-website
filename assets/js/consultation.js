@@ -40,13 +40,21 @@
   function clearError() { showError(""); }
   async function request(url, body) {
     if (!base || !apiKey) throw new Error("Online booking is not connected yet. Please contact our team directly.");
-    var response = await fetch(url, {
-      method: body ? "POST" : "GET",
-      headers: { apikey: apiKey, "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    var response;
+    try {
+      response = await fetch(url, {
+        method: body ? "POST" : "GET",
+        headers: { apikey: apiKey, "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (error) {
+      if (error instanceof TypeError) {
+        throw new Error("We could not reach the booking service. Check your connection or contact our team for help.");
+      }
+      throw error;
+    }
     var result = await response.json().catch(function () { return {}; });
-    if (!response.ok) throw new Error(result.error || "We could not complete that request. Please try again.");
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "We could not complete that request. Please try again.");
     return result;
   }
   function query(resource, values) {
@@ -99,6 +107,7 @@
       cells.push('<button type="button" data-date="' + date + '"' + attributes + ">" + day + "</button>");
     }
     $("#calendar-days").innerHTML = cells.join("");
+    $("#calendar-empty").hidden = !state.selectedType || state.days.length > 0;
     $("#month-prev").disabled = monthStart <= new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
     var maxDate = new Date(Date.UTC(
       today.getUTCFullYear(), today.getUTCMonth(),
@@ -112,8 +121,18 @@
       renderCalendar();
       return;
     }
+    state.days = [];
+    $("#calendar-empty").hidden = true;
     $("#calendar-days").innerHTML = '<span class="booking-loading">Checking availability&hellip;</span>';
-    var items = await request(query("calendar", { type_id: state.selectedType.id, month: monthString(state.month) }));
+    var items;
+    try {
+      items = await request(query("calendar", { type_id: state.selectedType.id, month: monthString(state.month) }));
+    } catch (error) {
+      renderCalendar();
+      $("#calendar-empty").hidden = true;
+      $("#calendar-days").innerHTML = '<span class="booking-empty">Availability could not be loaded. Please try again.</span>';
+      throw error;
+    }
     state.days = items;
     if (state.selectedDate && !items.some(function (item) { return item.bookable_date === state.selectedDate; })) {
       state.selectedDate = "";
@@ -200,7 +219,11 @@
       var button = event.target.closest("[data-date]");
       if (!button || button.disabled || !state.selectedType) return;
       clearError();
-      try { await loadSlots(button.dataset.date); } catch (error) { showError(error.message); $("#slot-list").innerHTML = ""; }
+      try { await loadSlots(button.dataset.date); } catch (error) {
+        showError(error.message);
+        $("#slot-list").innerHTML = "";
+        $("#slots-hint").textContent = "We could not load times for this date. Please try again or choose another date.";
+      }
     });
     $("#slot-list").addEventListener("click", function (event) {
       var button = event.target.closest("[data-slot]");

@@ -2,11 +2,36 @@ const env = (key: string) => Deno.env.get(key) || "";
 const supabaseUrl = env("SUPABASE_URL").replace(/\/$/, "");
 const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
 const publicKey = env("PUBLIC_API_KEY") || env("SUPABASE_ANON_KEY");
+function parseOrigin(value: string) {
+  const candidate = value.trim().replace(/\/$/, "");
+  if (!candidate || candidate === "null" || candidate.includes("*")) {
+    throw new Error("ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins only.");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error("ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins only.");
+  }
+  if (
+    !["http:", "https:"].includes(parsed.protocol) ||
+    parsed.origin !== candidate ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash ||
+    parsed.username ||
+    parsed.password
+  ) {
+    throw new Error("ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins only.");
+  }
+  return parsed.origin;
+}
 const allowedOrigins = new Set([
   "https://www.psalmshouse.com",
   "https://psalmshouse.com",
-  env("ALLOWED_ORIGIN").replace(/\/$/, ""),
-].filter(Boolean));
+  ...env("ALLOWED_ORIGINS").split(",").filter((origin) => origin.trim()),
+  env("ALLOWED_ORIGIN"),
+].filter((origin) => origin.trim()).map(parseOrigin));
 class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -18,6 +43,7 @@ const headersFor = (origin: string) => ({
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Max-Age": "600",
   "Vary": "Origin",
 });
 const json = (body: unknown, status = 200, initHeaders: HeadersInit = {}) => {
@@ -49,6 +75,32 @@ async function database(path: string, init: RequestInit = {}) {
 
 async function rpc(name: string, args: Record<string, unknown>) {
   return database(`rpc/${name}`, { method: "POST", body: JSON.stringify(args) });
+}
+
+async function readJsonObject(request: Request): Promise<Record<string, any>> {
+  if ((request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new ApiError(415, "Send the booking request as JSON.");
+  }
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > 16 * 1024) {
+    throw new ApiError(413, "The booking request is too large.");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new ApiError(400, "The booking request is not valid JSON.");
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new ApiError(400, "The booking request must be a JSON object.");
+  }
+  return body as Record<string, any>;
+}
+
+function isIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function escapeHtml(value: unknown) {
@@ -239,26 +291,27 @@ async function publicRequest(request: Request, url: URL) {
     if (resource === "calendar") {
       const typeId = url.searchParams.get("type_id") || "";
       const month = url.searchParams.get("month") || "";
-      if (!/^[0-9a-f-]{36}$/i.test(typeId) || !/^\d{4}-\d{2}-01$/.test(month)) {
-        throw new Error("Choose a consultation type and valid month.");
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(typeId) || !isIsoDate(month) || !month.endsWith("-01")) {
+        throw new ApiError(400, "Choose a consultation type and valid month.");
       }
       return await rpc("get_consultation_calendar", { p_type_id: typeId, p_month: month });
     }
     if (resource === "slots") {
       const typeId = url.searchParams.get("type_id") || "";
       const date = url.searchParams.get("date") || "";
-      if (!/^[0-9a-f-]{36}$/i.test(typeId) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        throw new Error("Choose a consultation type and valid date.");
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(typeId) || !isIsoDate(date)) {
+        throw new ApiError(400, "Choose a consultation type and valid date.");
       }
       return await rpc("get_consultation_slots", { p_type_id: typeId, p_date: date, p_ignore_booking: null });
     }
     throw new Error("Unknown consultation resource.");
   }
   if (request.method !== "POST") throw new ApiError(405, "Method not allowed.");
-  const body = await request.json();
-  if (body.website) return { accepted: true };
-  if (typeof body !== "object" || body === null) throw new Error("Invalid booking request.");
-  const address = request.headers.get("x-forwarded-for")?.split(",")[0].trim()
+  const body = await readJsonObject(request);
+  if (typeof body.website === "string" && body.website.trim()) return { accepted: true };
+  const forwardedAddresses = request.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean) || [];
+  const address = request.headers.get("cf-connecting-ip")?.trim()
+    || forwardedAddresses[forwardedAddresses.length - 1]
     || request.headers.get("x-real-ip")?.trim();
   if (!address) throw new ApiError(503, "Booking is temporarily unavailable. Please try again shortly.");
   const hmacKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(serviceKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -266,8 +319,11 @@ async function publicRequest(request: Request, url: URL) {
   const clientHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
   const allowed = await rpc("check_consultation_rate_limit", { p_client_hash: clientHash });
   if (!allowed) throw new ApiError(429, "Too many booking attempts. Please wait a few minutes and try again.");
+  if (typeof body.starts_at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})$/.test(body.starts_at) || !isIsoDate(body.starts_at.slice(0, 10))) {
+    throw new ApiError(400, "Choose an available appointment time.");
+  }
   const startsAt = new Date(body.starts_at);
-  if (!Number.isFinite(startsAt.getTime())) throw new Error("Choose an available appointment time.");
+  if (!Number.isFinite(startsAt.getTime())) throw new ApiError(400, "Choose an available appointment time.");
   const saved = await rpc("create_consultation_booking", {
     p_consultation_type_id: body.consultation_type_id,
     p_full_name: requireText(body.full_name, "Full name", 160, 2),
@@ -327,7 +383,7 @@ async function adminRequest(request: Request, url: URL) {
     throw new Error("Unknown admin resource.");
   }
   if (request.method !== "POST") throw new ApiError(405, "Method not allowed.");
-  const body = await request.json();
+  const body = await readJsonObject(request);
   const action = body.action;
   if (action === "save_type") {
     const existing = body.id
@@ -488,7 +544,7 @@ async function adminRequest(request: Request, url: URL) {
 
 Deno.serve(async (request: Request) => {
   const origin = (request.headers.get("origin") || "").replace(/\/$/, "");
-  if (!allowedOrigins.has(origin)) return json({ error: "This website is not allowed to use consultation bookings." }, 403);
+  if (!origin || !allowedOrigins.has(origin)) return json({ error: "This website is not allowed to use consultation bookings." }, 403);
   const cors = headersFor(origin);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   try {

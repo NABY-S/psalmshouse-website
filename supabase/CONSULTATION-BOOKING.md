@@ -40,18 +40,27 @@ In Supabase Function secrets, set:
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `PUBLIC_API_KEY` (the Supabase publishable/anon key)
+- `ALLOWED_ORIGINS` (optional comma-separated exact origins for local development and approved previews)
 - `RESEND_API_KEY`
 - `EMAIL_FROM` (a sender address verified in Resend)
 
-The function accepts requests from `https://www.psalmshouse.com` and `https://psalmshouse.com`. If you use another preview domain, set `ALLOWED_ORIGIN` to that exact origin before testing there.
-
-Deploy with the Supabase CLI:
+The production origins `https://www.psalmshouse.com` and `https://psalmshouse.com` are allowed by default. `ALLOWED_ORIGINS` is an optional comma-separated list of additional exact origins. Each entry must include its scheme and, when applicable, port; entries must not include paths, wildcards, or the `null` origin. Do not add spaces around commas. For example:
 
 ```sh
-supabase functions deploy consultation-api --project-ref YOUR_PROJECT_REF
+supabase secrets set --remote=YOUR_PROJECT_REF 'ALLOWED_ORIGINS=http://localhost:8780,http://127.0.0.1:8780,https://your-preview.example.com'
 ```
 
-Set the project URL and secrets through the Supabase dashboard or `supabase secrets set`. Never put function secrets in `assets/js/config.js`, `admin/config.js`, or other public files.
+Replace the example origins with the exact local and preview origins you use. This command updates only the `ALLOWED_ORIGINS` function secret; it does not change database records or deploy the function. The older `ALLOWED_ORIGIN` secret remains supported as one additional origin.
+
+Run a local static server from the repository root with `python3 -m http.server 8780`, then open `http://localhost:8780/book-consultation.html`. The frontend uses the public Supabase URL and publishable key in `assets/js/config.js`; these are not service-role credentials. This static site uses the same Supabase project in local and production environments, so no Vercel environment variables are required for its client configuration. Keep all service and provider secrets in Supabase Function secrets, never in Vercel's public build variables or frontend files.
+
+After configuring and verifying the required function secrets in the Supabase dashboard (or CLI), deploy only this function with the Supabase CLI:
+
+```sh
+supabase functions deploy consultation-api --remote=YOUR_PROJECT_REF
+```
+
+`YOUR_PROJECT_REF` is the project reference from the Supabase project URL. These commands require the Supabase CLI to be authenticated (`supabase login`). Never put function secrets in `assets/js/config.js`, `admin/config.js`, or other public files. No command has been run as part of these repository changes.
 
 ## 3. Optional Google Calendar and Meet
 
@@ -79,10 +88,9 @@ latest commit. The existing Supabase API can return consultation types and
 availability even while a stale or misconfigured Vercel deployment is missing
 the public page.
 
-For local or preview-domain testing, the Edge Function accepts the production
-domains by default. To allow one additional exact origin, set the Supabase
-Function secret `ALLOWED_ORIGIN` to that origin (for example, the exact Vercel
-preview URL) and redeploy the function. Do not use a wildcard origin.
+For local or preview-domain testing, add each exact origin to the
+`ALLOWED_ORIGINS` Supabase Function secret and redeploy the function. Do not use
+a wildcard or the `null` origin.
 
 The function URL is derived from the existing public Supabase configuration.
 
