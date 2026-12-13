@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
-<link rel="stylesheet" href="assets/css/consultation.css?v=20261212-footer-layout">
+<link rel="stylesheet" href="assets/css/consultation.css?v=20261212-multistep-booking">
 <script src="assets/js/config.js"></script>
 <script defer src="assets/js/consultation.js"></script>
 </head>
@@ -73,58 +73,97 @@
   <section class="booking-section">
     <div class="wrap booking-layout">
       <div class="booking-main">
-        <div class="booking-steps" aria-label="Booking progress">
-          <span class="is-current" data-step-indicator="1"><b>1</b> Choose a time</span><i></i>
-          <span data-step-indicator="2"><b>2</b> Your details</span><i></i>
-          <span data-step-indicator="3"><b>3</b> Review</span>
-        </div>
+        <ol class="booking-steps" id="booking-progress" aria-label="Booking progress">
+          <li class="is-current" data-step-indicator="1" aria-current="step"><span class="step-number">1</span><span class="step-label">Type</span></li>
+          <li data-step-indicator="2"><span class="step-number">2</span><span class="step-label">Date</span></li>
+          <li data-step-indicator="3"><span class="step-number">3</span><span class="step-label">Time</span></li>
+          <li data-step-indicator="4"><span class="step-number">4</span><span class="step-label">Details</span></li>
+          <li data-step-indicator="5"><span class="step-number">5</span><span class="step-label">Review</span></li>
+        </ol>
         <div id="booking-alert" class="booking-alert" role="alert" hidden></div>
 
-        <section class="booking-panel" id="choose-panel">
-          <div class="booking-panel-title"><div><span class="booking-kicker">01 / Consultation</span><h2>Choose a consultation</h2></div></div>
-          <div class="consultation-types" id="consultation-types" aria-live="polite"><div class="booking-loading">Loading consultation options&hellip;</div></div>
+        <div class="booking-step-viewport" id="booking-step-viewport">
+          <div class="booking-step-track" id="booking-step-track">
+            <section class="booking-step is-active" data-step-panel="1" aria-labelledby="step-type-title">
+              <span class="booking-kicker">Step 1 of 5</span>
+              <h2 id="step-type-title" tabindex="-1">Choose a consultation</h2>
+              <p class="step-intro">Select the conversation that best fits your needs.</p>
+              <div class="consultation-types" id="consultation-types" aria-live="polite"><div class="booking-loading">Loading consultation options&hellip;</div></div>
+              <div class="booking-actions">
+                <span class="step-hint">Choose one option to continue.</span>
+                <button type="button" class="booking-button booking-button-primary" id="type-continue" disabled>Continue to date <span aria-hidden="true">&rarr;</span></button>
+              </div>
+            </section>
 
-          <div class="booking-date-layout">
-            <div class="calendar-card">
-              <div class="calendar-heading"><div><span class="booking-kicker">02 / Date</span><h2>Choose a day</h2></div><div class="calendar-controls"><button type="button" id="month-prev" aria-label="Previous month">&larr;</button><span id="calendar-month" aria-live="polite"></span><button type="button" id="month-next" aria-label="Next month">&rarr;</button></div></div>
-              <div class="calendar-grid calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-              <div class="calendar-grid calendar-days" id="calendar-days" role="group" aria-label="Available dates"></div>
-              <p id="calendar-empty" class="booking-empty" hidden>No consultation dates are available this month. Try another month or contact our team.</p>
-              <p class="calendar-legend"><span></span> Available dates · Times shown in Africa/Accra</p>
-            </div>
-            <div class="slots-card">
-              <span class="booking-kicker">03 / Time</span>
-              <h2 id="slots-title">Available times</h2>
-              <p id="slots-hint" class="slots-hint">Choose a consultation and an available date to see appointment times.</p>
-              <div class="slot-list" id="slot-list" role="group" aria-label="Available appointment times"></div>
-            </div>
+            <section class="booking-step" data-step-panel="2" aria-labelledby="step-date-title" aria-hidden="true" inert>
+              <span class="booking-kicker">Step 2 of 5</span>
+              <h2 id="step-date-title" tabindex="-1">Choose a date</h2>
+              <p class="step-intro">Available dates are based on our current consultation schedule.</p>
+              <div class="calendar-card">
+                <div class="calendar-heading">
+                  <div><h3 id="calendar-month" aria-live="polite"></h3><p class="calendar-timezone">Times are shown in Africa/Accra.</p></div>
+                  <div class="calendar-controls"><button type="button" id="month-prev" aria-label="Previous month">&larr;</button><button type="button" id="month-next" aria-label="Next month">&rarr;</button></div>
+                </div>
+                <div class="calendar-grid calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+                <div class="calendar-grid calendar-days" id="calendar-days" role="group" aria-label="Available dates"></div>
+                <p id="calendar-empty" class="booking-empty" hidden>No consultation dates are available this month. Try another month or contact our team.</p>
+                <p class="calendar-legend"><span class="legend-available" aria-hidden="true"></span> Available <span class="legend-unavailable" aria-hidden="true">1</span> Unavailable</p>
+              </div>
+              <div class="booking-actions">
+                <button type="button" class="booking-button booking-button-secondary" id="date-back">Back</button>
+                <button type="button" class="booking-button booking-button-primary" id="date-continue" disabled>Continue to time <span aria-hidden="true">&rarr;</span></button>
+              </div>
+            </section>
+
+            <section class="booking-step" data-step-panel="3" aria-labelledby="step-time-title" aria-hidden="true" inert>
+              <span class="booking-kicker">Step 3 of 5</span>
+              <h2 id="step-time-title" tabindex="-1">Choose a time</h2>
+              <p class="step-intro" id="slots-hint">Available times for your selected date.</p>
+              <div class="slots-card">
+                <h3 id="slots-title">Available times</h3>
+                <div class="slot-list" id="slot-list" role="group" aria-label="Available appointment times" aria-live="polite"></div>
+              </div>
+              <div class="booking-actions">
+                <button type="button" class="booking-button booking-button-secondary" id="time-back">Back to dates</button>
+                <button type="button" class="booking-button booking-button-primary" id="time-continue" disabled>Continue to details <span aria-hidden="true">&rarr;</span></button>
+              </div>
+            </section>
+
+            <section class="booking-step" data-step-panel="4" aria-labelledby="step-details-title" aria-hidden="true" inert>
+              <span class="booking-kicker">Step 4 of 5</span>
+              <h2 id="step-details-title" tabindex="-1">Your details</h2>
+              <p class="step-intro">Tell us how to reach you and what you would like to discuss.</p>
+              <form id="client-form" class="client-form" novalidate>
+                <div class="booking-form-grid">
+                  <div class="booking-field"><label for="full-name">Full name <b>*</b></label><input id="full-name" name="full_name" autocomplete="name" required minlength="2" maxlength="160"></div>
+                  <div class="booking-field"><label for="email">Email address <b>*</b></label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+                  <div class="booking-field"><label for="phone">Phone number <b>*</b></label><input id="phone" name="phone" type="tel" autocomplete="tel" required minlength="3" maxlength="40"></div>
+                  <div class="booking-field"><label for="organization">Organization or company <span>Optional</span></label><input id="organization" name="organization" autocomplete="organization" maxlength="160"></div>
+                  <div class="booking-field booking-field-full"><label for="topic">What would you like to focus on? <b>*</b></label><input id="topic" name="topic" required minlength="2" maxlength="160" placeholder="For example, financial reporting or leadership development"></div>
+                  <div class="booking-field booking-field-full"><label for="description">Briefly tell us about your needs <b>*</b></label><textarea id="description" name="description" rows="4" required minlength="10" maxlength="3000" placeholder="Share a little context so we can make the conversation useful."></textarea><span class="field-count" id="description-count">0 / 3000</span></div>
+                </div>
+                <label class="booking-honeypot" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+                <p class="privacy-note">Your information will only be used to respond to this consultation request. See our <a href="privacy.html">Privacy Policy</a>.</p>
+                <div class="booking-actions">
+                  <button type="button" class="booking-button booking-button-secondary" id="details-back">Back to time</button>
+                  <button type="submit" class="booking-button booking-button-primary">Review and confirm <span aria-hidden="true">&rarr;</span></button>
+                </div>
+              </form>
+            </section>
+
+            <section class="booking-step" data-step-panel="5" aria-labelledby="step-review-title" aria-hidden="true" inert>
+              <span class="booking-kicker">Step 5 of 5</span>
+              <h2 id="step-review-title" tabindex="-1">Review your request</h2>
+              <p class="step-intro">Please check your details before sending your request.</p>
+              <div id="review-details" class="review-details"></div>
+              <p class="privacy-note">Submitting sends a request for manual review; the appointment is not confirmed until you receive our confirmation email.</p>
+              <div class="booking-actions">
+                <button type="button" class="booking-button booking-button-secondary" id="review-back">Back to details</button>
+                <button type="button" class="booking-button booking-button-primary" id="submit-request">Send consultation request <span aria-hidden="true">&rarr;</span></button>
+              </div>
+            </section>
           </div>
-
-          <form id="client-form" class="client-form" novalidate hidden>
-            <span class="booking-kicker">04 / Your details</span>
-            <h2>Tell us a little about yourself</h2>
-            <p class="form-intro">We&rsquo;ll use these details to review your request and contact you with an update.</p>
-            <div class="booking-form-grid">
-              <div class="booking-field"><label for="full-name">Full name <b>*</b></label><input id="full-name" name="full_name" autocomplete="name" required minlength="2" maxlength="160"></div>
-              <div class="booking-field"><label for="email">Email address <b>*</b></label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-              <div class="booking-field"><label for="phone">Phone number <b>*</b></label><input id="phone" name="phone" type="tel" autocomplete="tel" required minlength="3" maxlength="40"></div>
-              <div class="booking-field"><label for="organization">Organization or company <span>Optional</span></label><input id="organization" name="organization" autocomplete="organization" maxlength="160"></div>
-              <div class="booking-field booking-field-full"><label for="topic">What would you like to focus on? <b>*</b></label><input id="topic" name="topic" required minlength="2" maxlength="160" placeholder="For example, financial reporting or leadership development"></div>
-              <div class="booking-field booking-field-full"><label for="description">Briefly tell us about your needs <b>*</b></label><textarea id="description" name="description" rows="4" required minlength="10" maxlength="3000" placeholder="Share a little context so we can make the conversation useful."></textarea><span class="field-count" id="description-count">0 / 3000</span></div>
-            </div>
-            <label class="booking-honeypot" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
-            <div class="booking-actions"><button type="button" class="booking-button booking-button-secondary" id="back-to-time">Back to times</button><button type="submit" class="booking-button booking-button-primary">Review request <span aria-hidden="true">&rarr;</span></button></div>
-            <p class="privacy-note">Your information will only be used to respond to this consultation request. See our <a href="privacy.html">Privacy Policy</a>.</p>
-          </form>
-
-          <section class="booking-review" id="review-panel" hidden aria-labelledby="review-title">
-            <span class="booking-kicker">05 / Review</span>
-            <h2 id="review-title">Please review your request</h2>
-            <div id="review-details" class="review-details"></div>
-            <div class="booking-actions"><button type="button" class="booking-button booking-button-secondary" id="edit-request">Edit details</button><button type="button" class="booking-button booking-button-primary" id="submit-request">Send consultation request <span aria-hidden="true">&rarr;</span></button></div>
-            <p class="privacy-note">Submitting sends a request for manual review; the appointment is not confirmed until you receive our confirmation email.</p>
-          </section>
-        </section>
+        </div>
 
         <section class="booking-confirmation" id="confirmation-panel" hidden aria-live="polite">
           <div class="confirmation-check" aria-hidden="true">&#10003;</div><span class="booking-kicker">Request received</span>
@@ -135,7 +174,7 @@
         </section>
       </div>
 
-      <aside class="booking-sidebar">
+      <aside class="booking-sidebar" id="booking-sidebar">
         <div class="booking-summary-card">
           <span class="booking-kicker">Your consultation</span>
           <h2 id="summary-type">Choose a consultation</h2>
