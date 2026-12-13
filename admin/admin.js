@@ -483,6 +483,7 @@
         if (booking.status === "pending") buttons += '<button type="button" class="btn btn-danger btn-sm" data-consult-action="reject" data-id="' + esc(booking.id) + '">Reject</button>';
         if (["pending","confirmed","rescheduled"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="reschedule" data-id="' + esc(booking.id) + '">Reschedule</button><button type="button" class="btn btn-danger btn-sm" data-consult-action="cancel" data-id="' + esc(booking.id) + '">Cancel</button>';
         if (["confirmed","rescheduled"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="complete" data-id="' + esc(booking.id) + '">Complete</button>';
+        if (["cancelled","completed"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-danger btn-sm" data-consult-action="delete" data-id="' + esc(booking.id) + '">Delete</button>';
         buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="meeting" data-id="' + esc(booking.id) + '">Meeting link</button><button type="button" class="btn btn-ghost btn-sm" data-consult-action="notes" data-id="' + esc(booking.id) + '">Private notes</button>';
         return '<article class="card consult-booking"><div class="consult-booking-top"><div><h3>' + esc(booking.full_name) + '</h3><span>' + esc(booking.email) + " · " + esc(booking.phone) + '</span></div><span class="badge s-' + esc(booking.status) + '">' + esc(booking.status) + '</span></div><div class="consult-booking-meta"><span><b>' + esc(typeName) + '</b></span><span>' + esc(fmtDT(booking.starts_at, "Africa/Accra")) + ' · ' + esc(booking.duration_minutes) + ' min</span><span>Topic: ' + esc(booking.topic) + '</span>' + (booking.organization ? '<span>Organization: ' + esc(booking.organization) + '</span>' : "") + '</div><details><summary>Request details and private notes</summary><p>' + esc(booking.description) + '</p><p><b>Private notes:</b> ' + esc(booking.admin_notes || "None") + '</p>' + (booking.meeting_url ? '<p><a href="' + esc(booking.meeting_url) + '" target="_blank" rel="noopener">Open meeting link</a></p>' : "") + '</details><div class="acts">' + buttons + '</div></article>';
       }).join("") : '<div class="card empty"><h3>No matching bookings</h3>Try a different status or date filter.</div>';
@@ -534,6 +535,11 @@
       } else if (action === "meeting") {
         payload.meeting_url = prompt("HTTPS meeting link:", booking.meeting_url || "");
         if (payload.meeting_url === null) return;
+      } else if (action === "delete") {
+        var typeName = booking.consultation_types ? booking.consultation_types.name : "Consultation";
+        var description = "Delete " + booking.full_name + "'s " + typeName + " on " + fmtDT(booking.starts_at, "Africa/Accra") + " (" + booking.status + ")? This permanently removes the booking record only; it will not delete a Google Calendar event.";
+        if (!(await confirmBox("Delete consultation booking?", description, "Delete booking", true))) return;
+        payload.action = "delete_booking";
       } else {
         var labels = { approve: "Approve this request?", reject: "Reject this request?", cancel: "Cancel this appointment?", complete: "Mark this consultation completed?" };
         if (!(await confirmBox("Update consultation", labels[action], "Continue", action === "reject" || action === "cancel"))) return;
@@ -541,8 +547,12 @@
       button.disabled = true;
       try {
         var result = await API.consultation(null, payload);
-        (result.warnings || []).forEach(function (warning) { toast(warning, true); });
-        if (!result.warnings || !result.warnings.length) toast("Consultation updated.");
+        if (action === "delete") {
+          toast("Consultation booking deleted.");
+        } else {
+          (result.warnings || []).forEach(function (warning) { toast(warning, true); });
+          if (!result.warnings || !result.warnings.length) toast("Consultation updated.");
+        }
         route_();
       } catch (error) { toast(error.message, true); button.disabled = false; }
     });

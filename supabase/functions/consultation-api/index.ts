@@ -449,6 +449,15 @@ async function adminRequest(request: Request, url: URL) {
     });
     return { saved: true };
   }
+  if (action === "delete_booking") {
+    const bookingId = requireText(body.booking_id, "Booking", 36, 36);
+    const deleted = await database(
+      `consultation_bookings?id=eq.${encodeURIComponent(bookingId)}&status=in.(cancelled,completed)&select=id`,
+      { method: "DELETE", headers: { Prefer: "return=representation" } },
+    );
+    if (!deleted?.length) throw new ApiError(409, "This booking no longer exists or is not cancelled or completed.");
+    return { deleted: true };
+  }
 
   const bookingId = requireText(body.booking_id, "Booking", 36, 36);
   const currentRows = await database(`consultation_bookings?id=eq.${encodeURIComponent(bookingId)}&select=*,consultation_types(name,duration_minutes)`);
