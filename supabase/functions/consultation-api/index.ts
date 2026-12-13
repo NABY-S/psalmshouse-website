@@ -29,6 +29,7 @@ function parseOrigin(value: string) {
 const allowedOrigins = new Set([
   "https://www.psalmshouse.com",
   "https://psalmshouse.com",
+  "https://naby-s.github.io",
   "http://localhost:8780",
   "http://127.0.0.1:8780",
   ...env("ALLOWED_ORIGINS").split(",").filter((origin) => origin.trim()),

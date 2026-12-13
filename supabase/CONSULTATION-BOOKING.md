@@ -44,7 +44,7 @@ In Supabase Function secrets, set:
 - `RESEND_API_KEY`
 - `EMAIL_FROM` (a sender address verified in Resend)
 
-The production origins `https://www.psalmshouse.com` and `https://psalmshouse.com` are allowed by default. `ALLOWED_ORIGINS` is an optional comma-separated list of additional exact origins. Each entry must include its scheme and, when applicable, port; entries must not include paths, wildcards, or the `null` origin. Do not add spaces around commas. For example:
+The production origins `https://www.psalmshouse.com` and `https://psalmshouse.com`, and the GitHub Pages origin `https://naby-s.github.io`, are allowed by default. For GitHub Pages project sites, the repository path is not part of the origin. `ALLOWED_ORIGINS` is an optional comma-separated list of additional exact origins. Each entry must include its scheme and, when applicable, port; entries must not include paths, wildcards, or the `null` origin. Do not add spaces around commas. For example:
 
 ```sh
 supabase secrets set --remote=YOUR_PROJECT_REF 'ALLOWED_ORIGINS=http://localhost:8780,http://127.0.0.1:8780,https://your-preview.example.com'
