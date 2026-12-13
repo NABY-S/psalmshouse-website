@@ -251,8 +251,18 @@
       });
       $("#booking-progress").hidden = true;
       $("#booking-step-viewport").hidden = true;
+      var warnings = result.warnings || [];
+      var visibleWarnings = result.cancellation_url
+        ? warnings.filter(function (warning) {
+          return warning !== "Your request is saved, but its acknowledgement email could not be sent.";
+        })
+        : warnings;
+      var cancellationFallback = result.cancellation_url
+        ? '<p class="booking-alert">Your confirmation email could not be sent. You can still cancel your request using this secure link: <a href="' + escapeHtml(result.cancellation_url) + '">Cancel My Consultation</a>.</p>'
+        : "";
       $("#confirmation-summary").innerHTML = "<p><b>" + escapeHtml(state.selectedType.name) + "</b></p><p>" + escapeHtml(formatDate(state.selectedDate)) + " at " + escapeHtml(formatTime(state.selectedSlot.starts_at)) + " (Africa/Accra)</p><p>We will reply to " + escapeHtml(state.formData.email) + " after reviewing your request.</p>" +
-        (result.warnings && result.warnings.length ? '<p class="booking-alert">' + escapeHtml(result.warnings.join(" ")) + "</p>" : "");
+        (visibleWarnings.length ? '<p class="booking-alert">' + escapeHtml(visibleWarnings.join(" ")) + "</p>" : "") +
+        cancellationFallback;
       $("#confirmation-panel").hidden = false;
       $("#booking-sidebar").hidden = true;
       window.scrollTo({ top: $(".booking-section").offsetTop, behavior: "smooth" });

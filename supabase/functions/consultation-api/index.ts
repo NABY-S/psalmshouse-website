@@ -118,6 +118,25 @@ function dateLabel(iso: string, timezone = "Africa/Accra") {
   }).format(new Date(iso));
 }
 
+function createCancellationToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashCancellationToken(token: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function cancellationPageUrl(origin: string, token: string) {
+  const path = origin === "https://naby-s.github.io"
+    ? "/psalmshouse-website/cancel-consultation.html"
+    : "/cancel-consultation.html";
+  const url = new URL(path, origin);
+  url.hash = token;
+  return url.toString();
+}
+
 async function sendEmail(to: string, subject: string, heading: string, body: string) {
   const key = env("RESEND_API_KEY") || env("RESEND_KEY");
   const from = env("EMAIL_FROM");
@@ -139,7 +158,7 @@ async function sendEmail(to: string, subject: string, heading: string, body: str
   }
 }
 
-async function notifyAdmin(booking: any, subject: string, heading: string, timezone: string) {
+async function notifyAdmin(booking: any, subject: string, heading: string, timezone: string, intro = "A consultation booking requires your attention.") {
   const settings = await database("consultation_settings?singleton=eq.true&select=administrator_email");
   const address = settings?.[0]?.administrator_email || env("CONSULTATION_ADMIN_EMAIL");
   if (!address) throw new Error("Set the consultation administrator email in booking settings.");
@@ -148,14 +167,14 @@ async function notifyAdmin(booking: any, subject: string, heading: string, timez
     address,
     subject,
     heading,
-    `<p>A consultation booking requires your attention.</p><p><b>${escapeHtml(booking.full_name)}</b><br>${escapeHtml(booking.email)} · ${escapeHtml(booking.phone)}</p><p><b>When:</b> ${escapeHtml(when)}<br><b>Topic:</b> ${escapeHtml(booking.topic)}</p><p>${escapeHtml(booking.description)}</p><p><a href="https://www.psalmshouse.com/admin/" style="display:inline-block;background:#1800ac;color:#fff;text-decoration:none;padding:12px 20px;border-radius:24px">Open admin dashboard</a></p>`,
+    `<p>${escapeHtml(intro)}</p><p><b>${escapeHtml(booking.full_name)}</b><br>${escapeHtml(booking.email)} · ${escapeHtml(booking.phone)}</p><p><b>When:</b> ${escapeHtml(when)}<br><b>Topic:</b> ${escapeHtml(booking.topic)}</p><p>${escapeHtml(booking.description)}</p><p><a href="https://www.psalmshouse.com/admin/" style="display:inline-block;background:#1800ac;color:#fff;text-decoration:none;padding:12px 20px;border-radius:24px">Open admin dashboard</a></p>`,
   );
 }
 
-async function notifyClient(booking: any, subject: string, heading: string, intro: string, timezone: string) {
+async function notifyClient(booking: any, subject: string, heading: string, intro: string, timezone: string, includeMeeting = true) {
   const typeName = booking.consultation_types?.name || booking.consultation_type_name || "Consultation";
   const when = dateLabel(booking.starts_at, timezone);
-  const meeting = booking.meeting_url
+  const meeting = includeMeeting && booking.meeting_url
     ? `<p><b>Google Meet:</b> <a href="${escapeHtml(booking.meeting_url)}" style="color:#1800ac">${escapeHtml(booking.meeting_url)}</a></p>`
     : "";
   await sendEmail(
@@ -164,6 +183,62 @@ async function notifyClient(booking: any, subject: string, heading: string, intr
     heading,
     `<p>Hello ${escapeHtml(booking.full_name)},</p><p>${intro}</p><p><b>Consultation:</b> ${escapeHtml(typeName)}<br><b>When:</b> ${escapeHtml(when)} (${escapeHtml(timezone)})<br><b>Topic:</b> ${escapeHtml(booking.topic)}</p>${meeting}<p>If you need to make a change, reply to this email or contact <a href="mailto:info@psalmshouse.com">info@psalmshouse.com</a>.</p>`,
   );
+}
+
+async function cancelClientBooking(tokenValue: unknown) {
+  const unavailable = "This cancellation link is invalid, expired, or no longer available.";
+  if (typeof tokenValue !== "string" || !/^[0-9a-f]{64}$/.test(tokenValue)) {
+    throw new ApiError(410, unavailable);
+  }
+
+  const tokenHash = await hashCancellationToken(tokenValue);
+  const cancelledRows = await rpc("cancel_consultation_booking", { p_token_hash: tokenHash });
+  const booking = cancelledRows?.[0];
+  if (!booking?.booking_id) throw new ApiError(410, unavailable);
+
+  const warnings: string[] = [];
+  let timezone = "Africa/Accra";
+  try {
+    const settings = (await database("consultation_settings?singleton=eq.true&select=timezone"))?.[0] || {};
+    timezone = settings.timezone || timezone;
+  } catch (error) {
+    console.error("Could not load the consultation timezone for cancellation emails:", error);
+  }
+  try {
+    const type = (await database(`consultation_types?id=eq.${encodeURIComponent(booking.consultation_type_id)}&select=name`))?.[0];
+    booking.consultation_type_name = type?.name || "Consultation";
+  } catch (error) {
+    console.error("Could not load the consultation type for cancellation emails:", error);
+  }
+
+  try {
+    await notifyClient(
+      booking,
+      "Consultation cancelled",
+      "Your consultation has been cancelled",
+      "Your consultation request has been cancelled using the self-service link.",
+      timezone,
+      false,
+    );
+  } catch (error) {
+    console.error("Client cancellation confirmation email failed:", error);
+    warnings.push("Your consultation was cancelled, but a confirmation email could not be sent.");
+  }
+
+  try {
+    await notifyAdmin(
+      booking,
+      "Client cancelled consultation",
+      "Client cancelled consultation",
+      timezone,
+      "A client cancelled their consultation using the self-service link.",
+    );
+  } catch (error) {
+    console.error("Administrator client-cancellation notification failed:", error);
+    warnings.push("Your consultation was cancelled, but our team could not be notified by email.");
+  }
+
+  return { cancelled: true, warnings };
 }
 
 async function googleAccessToken() {
@@ -311,6 +386,7 @@ async function publicRequest(request: Request, url: URL) {
   }
   if (request.method !== "POST") throw new ApiError(405, "Method not allowed.");
   const body = await readJsonObject(request);
+  if (body.action === "cancel_by_token") return await cancelClientBooking(body.token);
   if (typeof body.website === "string" && body.website.trim()) return { accepted: true };
   const forwardedAddresses = request.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean) || [];
   const address = request.headers.get("cf-connecting-ip")?.trim()
@@ -327,7 +403,10 @@ async function publicRequest(request: Request, url: URL) {
   }
   const startsAt = new Date(body.starts_at);
   if (!Number.isFinite(startsAt.getTime())) throw new ApiError(400, "Choose an available appointment time.");
-  const saved = await rpc("create_consultation_booking", {
+  const cancellationToken = createCancellationToken();
+  const cancellationTokenHash = await hashCancellationToken(cancellationToken);
+  const cancellationUrl = cancellationPageUrl(request.headers.get("origin") || "", cancellationToken);
+  const saved = await rpc("create_consultation_booking_with_cancellation", {
     p_consultation_type_id: body.consultation_type_id,
     p_full_name: requireText(body.full_name, "Full name", 160, 2),
     p_email: requireText(body.email, "Email", 254, 5).toLowerCase(),
@@ -336,22 +415,28 @@ async function publicRequest(request: Request, url: URL) {
     p_topic: requireText(body.topic, "Consultation topic", 160, 2),
     p_description: requireText(body.description, "Brief description", 3000, 10),
     p_starts_at: startsAt.toISOString(),
+    p_cancellation_token_hash: cancellationTokenHash,
   });
   const settings = (await database("consultation_settings?singleton=eq.true&select=timezone,administrator_email"))?.[0] || {};
   const type = (await database(`consultation_types?id=eq.${encodeURIComponent(saved.consultation_type_id)}&select=name`))?.[0];
   const booking = { ...saved, consultation_type_name: type?.name || "Consultation" };
   const warnings: string[] = [];
+  let cancellationUrlForFallback: string | undefined;
+  const cancellationLink = cancellationUrl
+    ? `<p>If your plans change, cancel before the consultation starts using this secure link:</p><p><a href="${escapeHtml(cancellationUrl)}" style="display:inline-block;background:#1800ac;color:#fff;text-decoration:none;padding:12px 20px;border-radius:24px">Cancel My Consultation</a></p>`
+    : `<p>If you need to cancel, reply to this email or contact <a href="mailto:info@psalmshouse.com">info@psalmshouse.com</a>.</p>`;
   try {
     const when = dateLabel(booking.starts_at, settings.timezone || "Africa/Accra");
     await sendEmail(
       booking.email,
       "We received your consultation request",
       "Your request is with our team",
-      `<p>Hello ${escapeHtml(booking.full_name)},</p><p>Thank you for requesting a consultation with PsalmsHouse. Your request is <b>pending review</b>; we will email you once it is approved.</p><p><b>Consultation:</b> ${escapeHtml(type?.name || "Consultation")}<br><b>Preferred time:</b> ${escapeHtml(when)} (${escapeHtml(settings.timezone || "Africa/Accra")})<br><b>Topic:</b> ${escapeHtml(booking.topic)}</p>`,
+      `<p>Hello ${escapeHtml(booking.full_name)},</p><p>Thank you for requesting a consultation with PsalmsHouse. Your request is <b>pending review</b>; we will email you once it is approved.</p><p><b>Consultation:</b> ${escapeHtml(type?.name || "Consultation")}<br><b>Preferred time:</b> ${escapeHtml(when)} (${escapeHtml(settings.timezone || "Africa/Accra")})<br><b>Topic:</b> ${escapeHtml(booking.topic)}</p>${cancellationLink}`,
     );
   } catch (error) {
     console.error("Client booking acknowledgement failed:", error);
     warnings.push("Your request is saved, but its acknowledgement email could not be sent.");
+    cancellationUrlForFallback = cancellationUrl;
   }
   try {
     await notifyAdmin(booking, "New consultation request", "New consultation request", settings.timezone || "Africa/Accra");
@@ -359,16 +444,22 @@ async function publicRequest(request: Request, url: URL) {
     console.error("Administrator booking notification failed:", error);
     warnings.push("Our team was not notified by email; the request is saved in the admin dashboard.");
   }
-  return { booking_id: saved.id, status: saved.status, warnings };
+  return {
+    booking_id: saved.id,
+    status: saved.status,
+    warnings,
+    ...(cancellationUrlForFallback ? { cancellation_url: cancellationUrlForFallback } : {}),
+  };
 }
 
 async function adminRequest(request: Request, url: URL) {
   const actor = await authenticatedManager(request);
+  const bookingSelect = "id,consultation_type_id,full_name,email,phone,organization,topic,description,starts_at,ends_at,duration_minutes,buffer_minutes,blocked_range,status,admin_notes,meeting_url,google_calendar_event_id,created_by,notification_error,created_at,updated_at,consultation_types(name,duration_minutes)";
   if (request.method === "GET") {
     const resource = url.searchParams.get("resource") || "bookings";
     if (resource === "bookings") {
       const query = new URLSearchParams({
-        select: "*,consultation_types(name,duration_minutes)",
+        select: bookingSelect,
         order: "starts_at.desc",
         limit: "500",
       });
@@ -460,7 +551,7 @@ async function adminRequest(request: Request, url: URL) {
   }
 
   const bookingId = requireText(body.booking_id, "Booking", 36, 36);
-  const currentRows = await database(`consultation_bookings?id=eq.${encodeURIComponent(bookingId)}&select=*,consultation_types(name,duration_minutes)`);
+  const currentRows = await database(`consultation_bookings?id=eq.${encodeURIComponent(bookingId)}&select=${bookingSelect}`);
   const current = currentRows?.[0];
   if (!current) throw new Error("Booking not found.");
   const typeName = current.consultation_types?.name || "Consultation";
@@ -533,6 +624,7 @@ async function adminRequest(request: Request, url: URL) {
     throw new Error("Unknown booking action.");
   }
 
+  if (updated) delete updated.cancellation_token_hash;
   if (updated && !updated.consultation_types) updated.consultation_types = current.consultation_types;
   const warnings: string[] = [];
   if (calendarWarning) warnings.push(calendarWarning);
@@ -565,7 +657,11 @@ Deno.serve(async (request: Request) => {
     const result = url.searchParams.get("admin") === "1"
       ? await adminRequest(request, url)
       : await publicRequest(request, url);
-    return json(result, 200, cors);
+    const responseHeaders = new Headers(cors);
+    if (typeof result === "object" && result !== null && "cancellation_url" in result) {
+      responseHeaders.set("Cache-Control", "no-store");
+    }
+    return json(result, 200, responseHeaders);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed.";
     console.error("Consultation API request failed:", message);

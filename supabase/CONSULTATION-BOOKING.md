@@ -5,7 +5,9 @@
 New files:
 
 - `book-consultation.html`, `assets/css/consultation.css`, `assets/js/consultation.js`
+- `cancel-consultation.html`, `assets/js/cancel-consultation.js`
 - `supabase/migrations/20261212_consultation_bookings.sql`
+- `supabase/migrations/20261212181000_consultation_client_cancellation.sql`
 - `supabase/functions/consultation-api/index.ts`
 - `vercel.json` for the extensionless public route
 
@@ -26,10 +28,13 @@ data. The public booking API uses the existing `consultation_types`,
 `consultation_settings`, `consultation_availability`, `consultation_bookings`,
 and `consultation_rate_limits` objects.
 
-The migration file is retained as historical project context; it is not a
-deployment step. If a future feature is confirmed to need a schema change,
-prepare a separate additive migration for review and get approval before
-executing it.
+The original migration is retained as historical project context; do not rerun
+it. Client self-cancellation requires the separate additive migration
+`migrations/20261212181000_consultation_client_cancellation.sql`. Review and apply
+that migration once before deploying the updated Edge Function. It stores only
+a SHA-256 cancellation-token hash and adds service-role-only functions to save
+the new booking and hash atomically and to atomically cancel eligible bookings.
+It does not delete calendar events or meeting links.
 
 Public booking submissions and slot availability go through the Edge Function; anonymous users are not granted direct booking-table access. Keep the service-role key exclusively in Supabase Edge Function secrets.
 
@@ -78,8 +83,9 @@ Google credentials and refresh tokens are read only by the server-side function.
 
 Deploy the static site from the repository root to Vercel. The root
 `vercel.json` maps `/book-consultation` to `book-consultation.html`; the booking
-HTML, its CSS and JavaScript, and `assets/js/config.js` must all be included in
-the deployment.
+HTML, its CSS and JavaScript, `cancel-consultation.html`,
+`assets/js/cancel-consultation.js`, and `assets/js/config.js` must all be
+included in the deployment.
 
 If `/book-consultation` returns Vercel's `404: NOT_FOUND`, verify that the
 Vercel project's **Root Directory** is the repository root, confirm the
@@ -96,8 +102,9 @@ The function URL is derived from the existing public Supabase configuration.
 
 Verify the sender domain in Resend and set the matching `EMAIL_FROM`. The client
 receives a pending acknowledgement on submission, then a separate email when a
-manager approves, reschedules or cancels. Administrators receive a new-request
-notice and cancellation/reschedule notices.
+manager approves, reschedules or cancels. The initial acknowledgement includes
+a one-time `Cancel My Consultation` link. Administrators receive a new-request
+notice and cancellation/reschedule notices, including client self-cancellations.
 
 ## 5. Admin access
 
@@ -120,5 +127,6 @@ The Edge Function verifies the Supabase access token against Auth and checks the
 5. As `event_admin`, approve the request and verify `confirmed` status and client email.
 6. With Google configured, verify the stored calendar event ID and Meet URL. Without Google configured, verify manual approval still works.
 7. Verify reschedule/cancel notifications, private notes, settings and date/status filters.
-8. Sign in as an editor and verify the Consultations navigation item is absent and direct API requests are denied.
-9. Check Vercel deployment logs and Supabase Edge Function logs for delivery/configuration failures.
+8. Test self-cancellation with pending and confirmed bookings, and verify invalid/reused tokens, completed/cancelled bookings, and bookings at or past their start time are rejected. Confirm the client and administrator notices; verify no Calendar event is deleted.
+9. Sign in as an editor and verify the Consultations navigation item is absent and direct API requests are denied.
+10. Check Vercel deployment logs and Supabase Edge Function logs for delivery/configuration failures.
