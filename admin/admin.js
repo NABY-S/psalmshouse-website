@@ -10,7 +10,8 @@
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var ROLES = { super_admin: "Super Administrator", event_admin: "Event Administrator", editor: "Editor" };
   var TZS = ["Africa/Accra", "UTC", "Africa/Lagos", "Africa/Nairobi", "Africa/Johannesburg", "Europe/London", "America/New_York", "Asia/Dubai", "Asia/Kolkata"];
-  var me = null, cache = { events: [], cats: [] };
+  var me = null, cache = { events: [], cats: [], notifications: [] };
+  var realtimeClient = null, notificationChannel = null, notificationChannelUser = null, notificationRefreshTimer = null;
 
   /* ================= helpers ================= */
   function toast(msg, bad) { var t = document.createElement("div"); t.className = "toast" + (bad ? " bad" : ""); t.textContent = msg; $("#toasts").appendChild(t); setTimeout(function () { t.remove(); }, 4200); }
@@ -52,6 +53,8 @@
     media: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>'),
     registrations: I('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9"/>'),
     consultations: I('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h7"/>'),
+    notifications: I('<path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'),
+    enquiries: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
     administrators: I('<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 100-6M22 21c0-3-2-5-5-5.5"/>'),
     logs: I('<path d="M4 6h16M4 12h16M4 18h10"/>'),
     settings: I('<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14 3h-4l-.6 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2L10 21h4l.6-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>'),
@@ -76,7 +79,16 @@
   function dlog(action, type, id, details) { var d = ddb(); d.logs.unshift({ id: uid(), user_id: me && me.id, user_name: me && me.full_name, action: action, entity_type: type, entity_id: id, details: details || "", timestamp: new Date().toISOString() }); d.logs = d.logs.slice(0, 300); }
 
   function jwtSub(t) { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub; } catch (e) { return null; } }
-  function saveSess(s) { sess = s; try { if (s) localStorage.setItem(SKEY, JSON.stringify(s)); else localStorage.removeItem(SKEY); } catch (e) {} }
+  function saveSess(s) {
+    sess = s;
+    try { if (s) localStorage.setItem(SKEY, JSON.stringify(s)); else localStorage.removeItem(SKEY); } catch (e) {}
+    if (realtimeClient && s && s.access_token) {
+      var authUpdate = realtimeClient.realtime.setAuth(s.access_token);
+      if (authUpdate && typeof authUpdate.catch === "function") {
+        authUpdate.catch(function (error) { console.error("Could not refresh notification realtime authentication:", error); });
+      }
+    }
+  }
   async function refresh() {
     if (!sess || !sess.refresh_token) throw new Error("Session expired");
     var r = await fetch(URLB + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: AKEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: sess.refresh_token }) });
@@ -139,7 +151,12 @@
       if (!r.ok) throw new Error(j.error_description || j.msg || "Incorrect email or password.");
       saveSess(j); return loadProfile();
     },
-    async logout() { if (DEMO) { try { sessionStorage.removeItem("ph_demo_me"); } catch (e) {} return; } try { if (sess) await fetch(URLB + "/auth/v1/logout", { method: "POST", headers: { apikey: AKEY, Authorization: "Bearer " + sess.access_token } }); } catch (e) {} saveSess(null); },
+    async logout() {
+      if (DEMO) { try { sessionStorage.removeItem("ph_demo_me"); } catch (e) {} stopNotificationUpdates(); return; }
+      try { if (sess) await fetch(URLB + "/auth/v1/logout", { method: "POST", headers: { apikey: AKEY, Authorization: "Bearer " + sess.access_token } }); } catch (e) {}
+      saveSess(null);
+      stopNotificationUpdates();
+    },
     async reset(email) {
       if (!LIVE) throw new Error("Password reset needs the live database connection.");
       var r = await fetch(URLB + "/auth/v1/recover?redirect_to=" + encodeURIComponent(location.origin + location.pathname), { method: "POST", headers: { apikey: AKEY, "Content-Type": "application/json" }, body: JSON.stringify({ email: email }) });
@@ -172,6 +189,11 @@
     async deleteUser(id) { if (DEMO) { var d = ddb(); d.users = d.users.filter(function (x) { return x.id !== id; }); dsave(); return; } await sb("/rest/v1/users?id=eq." + id, { method: "DELETE" }); },
     async logs() { if (DEMO) return ddb().logs.map(function (l) { return Object.assign({}, l, { who: l.user_name }); }); var r = await sb("/rest/v1/activity_logs?select=*,users(full_name,email)&order=timestamp.desc&limit=200"); return r.map(function (l) { l.who = l.users ? (l.users.full_name || l.users.email) : "System"; return l; }); },
     async regs() { if (DEMO) return ddb().registrations.slice(); return sb("/rest/v1/registrations?select=*&order=created_at.desc"); },
+    async notifications() { if (DEMO) return []; return sb("/rest/v1/notifications?select=id,notification_type,source_type,source_id,title,description,target_path,created_at,read_at&order=created_at.desc&limit=1000"); },
+    async markNotificationRead(id) { return sb("/rest/v1/notifications?id=eq." + encodeURIComponent(id) + "&read_at=is.null", { method: "PATCH", json: { read_at: new Date().toISOString() }, headers: { Prefer: "return=minimal" } }); },
+    async markAllNotificationsRead() { return sb("/rest/v1/notifications?read_at=is.null", { method: "PATCH", json: { read_at: new Date().toISOString() }, headers: { Prefer: "return=minimal" } }); },
+    async contactEnquiries() { return sb("/rest/v1/contact_enquiries?select=id,sender_name,email,phone,organization,service,subject,message,submitted_at&delivery_status=eq.sent&order=submitted_at.desc&limit=500"); },
+    async contactEnquiry(id) { var rows = await sb("/rest/v1/contact_enquiries?id=eq." + encodeURIComponent(id) + "&delivery_status=eq.sent&select=id,sender_name,email,phone,organization,service,subject,message,submitted_at&limit=1"); return rows[0] || null; },
     async consultation(resource, payload, filters) { return consultationRequest(resource, payload, filters); },
     async media() { if (DEMO) return ddb().media.slice().reverse(); var r = await sb("/storage/v1/object/list/event-media", { method: "POST", json: { prefix: "", limit: 200, sortBy: { column: "created_at", order: "desc" } } }); return r.filter(function (f) { return f.name && f.id; }).map(function (f) { return { name: f.name, url: URLB + "/storage/v1/object/public/event-media/" + encodeURIComponent(f.name), created_at: f.created_at }; }); },
     async upload(file) {
@@ -194,11 +216,107 @@
     async deleteMedia(m) { if (DEMO) { var d = ddb(); d.media = d.media.filter(function (x) { return x.url !== m.url; }); dsave(); return; } await sb("/storage/v1/object/event-media/" + encodeURIComponent(m.name), { method: "DELETE" }); }
   };
 
+  function notificationHref(item) {
+    if (item.source_type === "consultation_booking" && /^[0-9a-f-]{36}$/i.test(item.source_id || "")) return "#/consultations/" + item.source_id;
+    if (item.source_type === "contact_enquiry" && /^[0-9a-f-]{36}$/i.test(item.source_id || "")) return "#/enquiries/" + item.source_id;
+    return "#/notifications";
+  }
+  function notificationTimestamp(value) {
+    try { return new Intl.DateTimeFormat("en-GH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
+    catch (error) { return value; }
+  }
+  function notificationMarkup(item, compact) {
+    return '<div class="notification-entry' + (item.read_at ? "" : " is-unread") + (compact ? " is-compact" : "") + '">' +
+      '<a class="notification-item" href="' + notificationHref(item) + '" data-notification-id="' + esc(item.id) + '">' +
+      '<span class="notification-item-heading">' + esc(item.title) + '</span><span class="notification-item-description">' + esc(item.description) + '</span><time datetime="' + esc(item.created_at) + '">' + esc(notificationTimestamp(item.created_at)) + "</time></a>" +
+      (item.read_at ? "" : '<button type="button" class="notification-mark-one" data-notification-mark-one="' + esc(item.id) + '">Mark as read</button>') + "</div>";
+  }
+  function renderNotificationBell(items, errorMessage) {
+    var toggle = $("#notification-toggle"), menu = $("#notification-menu");
+    if (!toggle || !menu) return;
+    var unread = items.filter(function (item) { return !item.read_at; }).length;
+    var count = $("#notification-count");
+    count.textContent = unread > 99 ? "99+" : String(unread);
+    count.hidden = unread === 0;
+    toggle.classList.toggle("has-unread", unread > 0);
+    toggle.setAttribute("aria-label", unread ? "Notifications, " + unread + " unread" : "Notifications");
+    var visible = items.slice(0, 8);
+    var content = errorMessage
+      ? '<p class="notification-empty">Notifications could not be loaded: ' + esc(errorMessage) + "</p>"
+      : visible.length
+        ? visible.map(function (item) { return notificationMarkup(item, true); }).join("")
+        : '<p class="notification-empty">You are all caught up.</p>';
+    menu.innerHTML = '<div class="notification-menu-head"><b>Notifications</b><button type="button" class="notification-mark-all" data-notification-mark-all ' + (unread ? "" : "disabled") + '>Mark all as read</button></div><div class="notification-menu-list">' + content + '</div><a class="notification-view-all" href="#/notifications">View all notifications</a>';
+  }
+  async function refreshNotificationBell() {
+    if (!me || !isManager()) return;
+    try {
+      cache.notifications = await API.notifications();
+      renderNotificationBell(cache.notifications, "");
+    } catch (error) {
+      console.error("Could not load admin notifications:", error);
+      renderNotificationBell(cache.notifications, error.message || "Request failed.");
+    }
+  }
+  function stopNotificationUpdates() {
+    if (notificationChannel && realtimeClient) {
+      var removal = realtimeClient.removeChannel(notificationChannel);
+      if (removal && typeof removal.catch === "function") {
+        removal.catch(function (error) { console.error("Could not stop notification realtime updates:", error); });
+      }
+    }
+    notificationChannel = null;
+    notificationChannelUser = null;
+    if (notificationRefreshTimer) window.clearInterval(notificationRefreshTimer);
+    notificationRefreshTimer = null;
+  }
+  function connectNotificationUpdates() {
+    if (!me || !isManager()) { stopNotificationUpdates(); return; }
+    refreshNotificationBell();
+    if (!notificationRefreshTimer) notificationRefreshTimer = window.setInterval(refreshNotificationBell, 60000);
+    if (notificationChannelUser === me.id && notificationChannel) return;
+    if (!LIVE || !sess || !sess.access_token || !window.supabase || !window.supabase.createClient) return;
+    if (!realtimeClient) {
+      try {
+        realtimeClient = window.supabase.createClient(URLB, AKEY, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          accessToken: async function () { return sess ? sess.access_token : AKEY; }
+        });
+      } catch (error) {
+        console.error("Could not initialize notification realtime updates:", error);
+        return;
+      }
+    }
+    if (notificationChannel) {
+      var oldRemoval = realtimeClient.removeChannel(notificationChannel);
+      if (oldRemoval && typeof oldRemoval.catch === "function") {
+        oldRemoval.catch(function (error) { console.error("Could not replace notification realtime updates:", error); });
+      }
+    }
+    notificationChannelUser = me.id;
+    notificationChannel = realtimeClient
+      .channel("admin-notifications-" + me.id)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "notifications",
+        filter: "recipient_user_id=eq." + me.id
+      }, refreshNotificationBell)
+      .subscribe(function (status) {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Admin notification realtime channel status:", status);
+        }
+      });
+  }
+
   /* ================= shell + routing ================= */
-  var NAV = [["overview", "Overview", function () { return true; }], ["events", "Events", function () { return true; }], ["calendar", "Calendar", isManager], ["categories", "Categories", function () { return true; }], ["media", "Media Library", function () { return true; }], ["registrations", "Registrations", isManager], ["consultations", "Consultations", isManager], ["administrators", "Administrators", isSuper], ["logs", "Activity Logs", isManager], ["settings", "Settings", function () { return true; }]];
+  var NAV = [["overview", "Overview", function () { return true; }], ["events", "Events", function () { return true; }], ["calendar", "Calendar", isManager], ["categories", "Categories", function () { return true; }], ["media", "Media Library", function () { return true; }], ["registrations", "Registrations", isManager], ["consultations", "Consultations", isManager], ["enquiries", "Contact Enquiries", isManager], ["notifications", "Notifications", isManager], ["administrators", "Administrators", isSuper], ["logs", "Activity Logs", isManager], ["settings", "Settings", function () { return true; }]];
   function shell(route, inner) {
     var nav = NAV.filter(function (n) { return n[2](); }).map(function (n) { return '<a href="#/' + n[0] + '" class="' + (route === n[0] ? "on" : "") + '">' + ICONS[n[0]] + n[1] + "</a>"; }).join("");
-    $("#app").innerHTML = '<div class="shell"><aside class="side" id="side"><div class="side-head"><a class="logo" href="#/overview"><img src="img/logo.webp" alt="PsalmsHouse Consultancy" width="745" height="233"></a><button type="button" class="side-close" id="side-close" aria-label="Close navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><nav aria-label="Dashboard">' + nav + '</nav><div class="out"><button type="button" id="logout">' + ICONS.logout + 'Logout</button></div></aside><div class="main"><header class="top"><button class="menu-btn" id="menu" aria-label="Open navigation" aria-controls="side" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="role-tag">' + esc(ROLES[me.role]) + '</span><div class="who"><div style="text-align:right"><b>' + esc(me.full_name || me.email) + "</b><small>" + esc(me.email) + '</small></div><span class="av">' + esc((me.full_name || me.email).charAt(0).toUpperCase()) + '</span></div></header><main class="content" id="view"><div class="skel" style="width:40%;height:28px"></div><div class="skel"></div><div class="skel"></div><div class="skel" style="width:70%"></div></main></div></div>';
+    var notificationControl = isManager()
+      ? '<div class="notification-control"><button type="button" class="notification-toggle" id="notification-toggle" aria-label="Notifications" aria-expanded="false" aria-controls="notification-menu">' + ICONS.notifications + '<span id="notification-count" class="notification-count" hidden></span></button><div class="notification-menu" id="notification-menu" hidden></div></div>'
+      : "";
+    $("#app").innerHTML = '<div class="shell"><aside class="side" id="side"><div class="side-head"><a class="logo" href="#/overview"><img src="img/logo.webp" alt="PsalmsHouse Consultancy" width="745" height="233"></a><button type="button" class="side-close" id="side-close" aria-label="Close navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><nav aria-label="Dashboard">' + nav + '</nav><div class="out"><button type="button" id="logout">' + ICONS.logout + 'Logout</button></div></aside><div class="main"><header class="top"><button class="menu-btn" id="menu" aria-label="Open navigation" aria-controls="side" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="role-tag">' + esc(ROLES[me.role]) + '</span>' + notificationControl + '<div class="who"><div style="text-align:right"><b>' + esc(me.full_name || me.email) + "</b><small>" + esc(me.email) + '</small></div><span class="av">' + esc((me.full_name || me.email).charAt(0).toUpperCase()) + '</span></div></header><main class="content" id="view"><div class="skel" style="width:40%;height:28px"></div><div class="skel"></div><div class="skel"></div><div class="skel" style="width:70%"></div></main></div></div>';
     $("#logout").onclick = async function () { await API.logout(); me = null; route_(); };
     var side = $("#side"), menuButton = $("#menu");
     var setMenuOpen = function (open) { side.classList.toggle("open", open); menuButton.setAttribute("aria-expanded", String(open)); menuButton.setAttribute("aria-label", open ? "Close navigation" : "Open navigation"); };
@@ -206,6 +324,41 @@
     $("#side-close").onclick = function () { setMenuOpen(false); menuButton.focus(); };
     side.addEventListener("click", function (e) { if (e.target.closest("a")) setMenuOpen(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && side.classList.contains("open")) setMenuOpen(false); });
+    var notificationToggle = $("#notification-toggle"), notificationMenu = $("#notification-menu");
+    if (notificationToggle && notificationMenu) {
+      notificationToggle.onclick = function () {
+        var open = notificationMenu.hidden;
+        notificationMenu.hidden = !open;
+        notificationToggle.setAttribute("aria-expanded", String(open));
+      };
+      notificationMenu.onclick = async function (event) {
+        var markAll = event.target.closest("[data-notification-mark-all]");
+        if (markAll && !markAll.disabled) {
+          markAll.disabled = true;
+          try {
+            await API.markAllNotificationsRead();
+            await refreshNotificationBell();
+            toast("All notifications marked as read.");
+          } catch (error) { toast(error.message, true); markAll.disabled = false; }
+          return;
+        }
+        var markOne = event.target.closest("[data-notification-mark-one]");
+        if (markOne) {
+          markOne.disabled = true;
+          try { await API.markNotificationRead(markOne.dataset.notificationMarkOne); await refreshNotificationBell(); }
+          catch (error) { toast(error.message, true); markOne.disabled = false; }
+          return;
+        }
+        var link = event.target.closest("[data-notification-id]");
+        if (!link) return;
+        event.preventDefault();
+        var target = link.getAttribute("href");
+        try { await API.markNotificationRead(link.dataset.notificationId); await refreshNotificationBell(); }
+        catch (error) { toast(error.message, true); }
+        location.hash = target;
+      };
+    }
+    connectNotificationUpdates();
     if (DEMO) { var n = document.createElement("div"); n.className = "note warn"; n.style.margin = "1rem clamp(1rem,3vw,2rem) 0"; n.innerHTML = "<b>Demo mode.</b> Data is stored only in this browser. Connect the database in <code>admin/config.js</code> for real use."; $(".main").insertBefore(n, $("#view")); }
     return $("#view");
   }
@@ -265,17 +418,50 @@
 
   routes.overview = async function (v) {
     var ev = cache.events = await API.events(), regs = isManager() ? await API.regs().catch(function () { return []; }) : null;
+    var notificationError = "";
+    if (isManager()) {
+      try { cache.notifications = await API.notifications(); }
+      catch (error) { notificationError = error.message || "Request failed."; cache.notifications = []; }
+      renderNotificationBell(cache.notifications, notificationError);
+    }
     var up = ev.filter(function (e) { return e.status === "published" && (phase(e) === "upcoming" || phase(e) === "ongoing"); }), s = {
       Total: ev.length, Upcoming: up.length, Published: ev.filter(function (e) { return e.status === "published"; }).length,
       Drafts: ev.filter(function (e) { return e.status === "draft" || e.status === "pending"; }).length, Past: ev.filter(function (e) { return phase(e) === "past"; }).length, Cancelled: ev.filter(function (e) { return e.status === "cancelled"; }).length
     };
     if (regs) s.Registrations = regs.length;
     var logs = isManager() ? await API.logs().catch(function () { return []; }) : [];
+    var notificationSummary = isManager()
+      ? '<section class="card notification-summary"><div class="notification-section-head"><div><h2>Recent notifications</h2><p>New consultations and contact enquiries that need attention.</p></div><div class="quick"><button type="button" class="btn btn-ghost btn-sm" data-notification-mark-all ' + (cache.notifications.some(function (item) { return !item.read_at; }) ? "" : "disabled") + '>Mark all as read</button><a class="btn btn-primary btn-sm" href="#/notifications">View all</a></div></div>' +
+        (notificationError ? '<div class="alert bad">Could not load notifications: ' + esc(notificationError) + '</div>' : cache.notifications.length ? '<div class="notification-summary-list">' + cache.notifications.slice(0, 5).map(function (item) { return notificationMarkup(item, true); }).join("") + '</div>' : '<div class="empty">No notifications yet.</div>') + '</section>'
+      : "";
     v.innerHTML = header("Overview", "Welcome back, " + (me.full_name || "").split(" ")[0] + ".", '<a class="btn btn-primary" href="#/events/new">New event</a>') +
-      '<div class="stats">' + Object.keys(s).map(function (k) { return '<div class="stat"><b>' + s[k] + "</b><span>" + k + (k === "Total" || k === "Registrations" ? "" : " events") + "</span></div>"; }).join("") + "</div>" +
+      '<div class="stats">' + Object.keys(s).map(function (k) { return '<div class="stat"><b>' + s[k] + "</b><span>" + k + (k === "Total" || k === "Registrations" ? "" : " events") + "</span></div>"; }).join("") + "</div>" + notificationSummary +
       '<div class="two"><div class="card"><h2>Upcoming events</h2>' + (up.length ? '<ul class="list">' + up.sort(function (a, b) { return new Date(a.start_datetime) - new Date(b.start_datetime); }).slice(0, 5).map(function (e) { return '<li><span><a href="#/events/' + e.id + '"><b>' + esc(e.title) + "</b></a><br><small>" + esc(fmtDT(e.start_datetime, e.timezone)) + "</small></span>" + badge(phase(e), phase(e)) + "</li>"; }).join("") + "</ul>" : '<div class="empty"><h3>No upcoming events</h3>Publish an event to see it here.</div>') + "</div>" +
       '<div><div class="card"><h2>Quick actions</h2><div class="quick"><a class="btn btn-primary btn-sm" href="#/events/new">Create event</a><a class="btn btn-ghost btn-sm" href="#/events">All events</a><a class="btn btn-ghost btn-sm" href="#/categories">Categories</a><a class="btn btn-ghost btn-sm" href="#/media">Media</a><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + esc(PUB()) + '">View public page</a></div></div>' +
       (isManager() ? '<div class="card"><h2>Recent activity</h2>' + (logs.length ? '<ul class="list">' + logs.slice(0, 5).map(function (l) { return "<li><span>" + esc(l.who || "System") + " <small>" + esc(l.action) + " " + esc(l.entity_type) + "<br>" + esc(l.details) + "</small></span><small>" + ago(l.timestamp) + "</small></li>"; }).join("") + "</ul>" : '<div class="empty">No activity yet.</div>') + "</div>" : "") + "</div></div>";
+    v.addEventListener("click", async function (event) {
+      var markAll = event.target.closest("[data-notification-mark-all]");
+      if (markAll) {
+        markAll.disabled = true;
+        try { await API.markAllNotificationsRead(); await refreshNotificationBell(); route_(); }
+        catch (error) { toast(error.message, true); markAll.disabled = false; }
+        return;
+      }
+      var markOne = event.target.closest("[data-notification-mark-one]");
+      if (markOne) {
+        markOne.disabled = true;
+        try { await API.markNotificationRead(markOne.dataset.notificationMarkOne); await refreshNotificationBell(); route_(); }
+        catch (error) { toast(error.message, true); markOne.disabled = false; }
+        return;
+      }
+      var notification = event.target.closest("[data-notification-id]");
+      if (!notification) return;
+      event.preventDefault();
+      var target = notification.getAttribute("href");
+      try { await API.markNotificationRead(notification.dataset.notificationId); await refreshNotificationBell(); }
+      catch (error) { toast(error.message, true); }
+      location.hash = target;
+    });
   };
 
   routes.events = async function (v, args) {
@@ -435,7 +621,7 @@
     v.innerHTML = header("Registrations", "Participants registered through the event pages.") + (rows.length ? '<div class="tw"><table><thead><tr><th>Participant</th><th>Event</th><th>Status</th><th>Payment</th><th>Date</th></tr></thead><tbody>' + rows.map(function (r) { var e = evs.filter(function (x) { return x.id === r.event_id; })[0]; return "<tr><td><div class=\"t\">" + esc(r.participant_name) + '</div><div class="s">' + esc(r.email) + " " + esc(r.phone) + "</div></td><td>" + esc(e ? e.title : "-") + "</td><td>" + esc(r.registration_status === "confirmed" ? "Confirmed" : r.registration_status === "pending" && r.payment_status === "pending" ? "Awaiting payment" : r.registration_status) + "</td><td>" + esc(r.payment_status === "not_required" ? "Not required" : r.payment_status) + "</td><td>" + esc(fmtDT(r.created_at)) + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<div class="card empty"><h3>No registrations yet</h3>Registrations submitted from published event pages will appear here.</div>');
   };
 
-  routes.consultations = async function (v) {
+  routes.consultations = async function (v, args) {
     if (!isManager()) { v.innerHTML = '<div class="alert bad">You are not authorised to manage consultation bookings.</div>'; return; }
     function settle(request) {
       return request.then(function (value) { return { value: value }; }, function (error) { return { error: error }; });
@@ -485,10 +671,22 @@
         if (["confirmed","rescheduled"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="complete" data-id="' + esc(booking.id) + '">Complete</button>';
         if (["cancelled","completed"].indexOf(booking.status) >= 0) buttons += '<button type="button" class="btn btn-danger btn-sm" data-consult-action="delete" data-id="' + esc(booking.id) + '">Delete</button>';
         buttons += '<button type="button" class="btn btn-ghost btn-sm" data-consult-action="meeting" data-id="' + esc(booking.id) + '">Meeting link</button><button type="button" class="btn btn-ghost btn-sm" data-consult-action="notes" data-id="' + esc(booking.id) + '">Private notes</button>';
-        return '<article class="card consult-booking"><div class="consult-booking-top"><div><h3>' + esc(booking.full_name) + '</h3><span>' + esc(booking.email) + " · " + esc(booking.phone) + '</span></div><span class="badge s-' + esc(booking.status) + '">' + esc(booking.status) + '</span></div><div class="consult-booking-meta"><span><b>' + esc(typeName) + '</b></span><span>' + esc(fmtDT(booking.starts_at, "Africa/Accra")) + ' · ' + esc(booking.duration_minutes) + ' min</span><span>Topic: ' + esc(booking.topic) + '</span>' + (booking.organization ? '<span>Organization: ' + esc(booking.organization) + '</span>' : "") + '</div><details><summary>Request details and private notes</summary><p>' + esc(booking.description) + '</p><p><b>Private notes:</b> ' + esc(booking.admin_notes || "None") + '</p>' + (booking.meeting_url ? '<p><a href="' + esc(booking.meeting_url) + '" target="_blank" rel="noopener">Open meeting link</a></p>' : "") + '</details><div class="acts">' + buttons + '</div></article>';
+        return '<article class="card consult-booking" data-booking-id="' + esc(booking.id) + '"><div class="consult-booking-top"><div><h3>' + esc(booking.full_name) + '</h3><span>' + esc(booking.email) + " · " + esc(booking.phone) + '</span></div><span class="badge s-' + esc(booking.status) + '">' + esc(booking.status) + '</span></div><div class="consult-booking-meta"><span><b>' + esc(typeName) + '</b></span><span>' + esc(fmtDT(booking.starts_at, "Africa/Accra")) + ' · ' + esc(booking.duration_minutes) + ' min</span><span>Topic: ' + esc(booking.topic) + '</span>' + (booking.organization ? '<span>Organization: ' + esc(booking.organization) + '</span>' : "") + '</div><details><summary>Request details and private notes</summary><p>' + esc(booking.description) + '</p><p><b>Private notes:</b> ' + esc(booking.admin_notes || "None") + '</p>' + (booking.meeting_url ? '<p><a href="' + esc(booking.meeting_url) + '" target="_blank" rel="noopener">Open meeting link</a></p>' : "") + '</details><div class="acts">' + buttons + '</div></article>';
       }).join("") : '<div class="card empty"><h3>No matching bookings</h3>Try a different status or date filter.</div>';
     }
     renderBookings();
+    if (args && args[0]) {
+      var bookingExists = bookings.some(function (item) { return item.id === args[0]; });
+      if (bookingExists) {
+        window.requestAnimationFrame(function () {
+          var cards = Array.prototype.slice.call($("#consult-bookings").querySelectorAll("[data-booking-id]"));
+          var card = cards.filter(function (item) { return item.dataset.bookingId === args[0]; })[0];
+          if (card) { card.classList.add("notification-focus"); card.scrollIntoView({ behavior: "smooth", block: "center" }); }
+        });
+      } else {
+        toast("That booking is no longer available in the dashboard.", true);
+      }
+    }
     $("#consult-status").onchange = renderBookings;
     $("#consult-date").onchange = renderBookings;
 
@@ -556,6 +754,67 @@
         route_();
       } catch (error) { toast(error.message, true); button.disabled = false; }
     });
+  };
+
+  routes.notifications = async function (v) {
+    var items = cache.notifications = await API.notifications();
+    renderNotificationBell(items, "");
+    v.innerHTML = header("Notifications", "Review recent consultations, contact enquiries and important system activity.",
+      '<button type="button" class="btn btn-ghost btn-sm" data-notification-mark-all ' + (items.some(function (item) { return !item.read_at; }) ? "" : "disabled") + '>Mark all as read</button>') +
+      (items.length ? '<div class="notification-history">' + items.map(function (item) { return notificationMarkup(item, false); }).join("") + '</div>' : '<div class="card empty"><h3>No notifications yet</h3>New consultation bookings and contact enquiries will appear here.</div>');
+    v.addEventListener("click", async function (event) {
+      var markAll = event.target.closest("[data-notification-mark-all]");
+      if (markAll) {
+        markAll.disabled = true;
+        try { await API.markAllNotificationsRead(); await refreshNotificationBell(); route_(); }
+        catch (error) { toast(error.message, true); markAll.disabled = false; }
+        return;
+      }
+      var markOne = event.target.closest("[data-notification-mark-one]");
+      if (markOne) {
+        markOne.disabled = true;
+        try { await API.markNotificationRead(markOne.dataset.notificationMarkOne); await refreshNotificationBell(); route_(); }
+        catch (error) { toast(error.message, true); markOne.disabled = false; }
+        return;
+      }
+      var notification = event.target.closest("[data-notification-id]");
+      if (!notification) return;
+      event.preventDefault();
+      var target = notification.getAttribute("href");
+      try { await API.markNotificationRead(notification.dataset.notificationId); await refreshNotificationBell(); }
+      catch (error) { toast(error.message, true); }
+      location.hash = target;
+    });
+  };
+
+  routes.enquiries = async function (v, args) {
+    var enquiryId = args && args[0];
+    if (enquiryId) {
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(enquiryId)) {
+        v.innerHTML = header("Contact enquiry", "", '<a class="btn btn-ghost btn-sm" href="#/enquiries">Back to enquiries</a>') +
+          '<div class="alert bad">This enquiry link is invalid.</div>';
+        return;
+      }
+      var enquiry = await API.contactEnquiry(enquiryId);
+      if (!enquiry) {
+        v.innerHTML = header("Contact enquiry", "", '<a class="btn btn-ghost btn-sm" href="#/enquiries">Back to enquiries</a>') +
+          '<div class="alert bad">This enquiry could not be found.</div>';
+        return;
+      }
+      v.innerHTML = header("Contact enquiry", notificationTimestamp(enquiry.submitted_at),
+        '<a class="btn btn-ghost btn-sm" href="#/enquiries">Back to enquiries</a>') +
+        '<article class="card enquiry-detail"><h2>' + esc(enquiry.subject) + '</h2><p><b>From:</b> ' + esc(enquiry.sender_name) + '</p><p><b>Email:</b> <a href="mailto:' + esc(enquiry.email) + '">' + esc(enquiry.email) + '</a></p>' +
+        (enquiry.phone ? '<p><b>Phone:</b> ' + esc(enquiry.phone) + '</p>' : "") +
+        (enquiry.organization ? '<p><b>Organization:</b> ' + esc(enquiry.organization) + '</p>' : "") +
+        '<p><b>Service:</b> ' + esc(enquiry.service) + '</p><hr><p class="enquiry-message">' + esc(enquiry.message) + '</p></article>';
+      return;
+    }
+
+    var enquiries = await API.contactEnquiries();
+    v.innerHTML = header("Contact Enquiries", "Website messages successfully delivered to the team.") +
+      (enquiries.length ? '<div class="enquiry-list">' + enquiries.map(function (item) {
+        return '<a class="card enquiry-card" href="#/enquiries/' + esc(item.id) + '"><span class="enquiry-card-top"><b>' + esc(item.sender_name) + '</b><time datetime="' + esc(item.submitted_at) + '">' + esc(notificationTimestamp(item.submitted_at)) + '</time></span><strong>' + esc(item.subject) + '</strong><span>' + esc(item.email) + ' · ' + esc(item.service) + '</span><p>' + esc(item.message) + '</p></a>';
+      }).join("") + '</div>' : '<div class="card empty"><h3>No contact enquiries yet</h3>Successfully submitted website messages will appear here.</div>');
   };
 
   routes.administrators = async function (v) {

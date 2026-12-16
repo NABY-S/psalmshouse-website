@@ -4,6 +4,103 @@
 
   /* ---------- Where contact-form messages are delivered ---------- */
   var FORM_RECIPIENT = "info@psalmshouse.com";
+  var CFG = window.PH_CONFIG || {};
+  var CONTACT_API_URL = (CFG.SUPABASE_URL || "").replace(/\/$/, "") + "/functions/v1/contact-api";
+
+  function createSubmissionKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    if (!window.crypto || typeof window.crypto.getRandomValues !== "function") throw new Error("Secure contact submission is unavailable in this browser.");
+    var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    var hex = Array.prototype.map.call(bytes, function (byte) { return byte.toString(16).padStart(2, "0"); }).join("");
+    return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
+  }
+
+  /* ---------- Cookie consent ---------- */
+  var COOKIE_CONSENT_KEY = "ph_cookie_consent";
+  var COOKIE_POLICY_VERSION = "2026-12-15";
+  var COOKIE_CONSENT_TTL = 180 * 24 * 60 * 60 * 1000;
+
+  function setupCookieConsent() {
+    var settingsOpened = false;
+    var panel = document.createElement("section");
+    panel.id = "cookie-consent";
+    panel.className = "cookie-consent";
+    panel.hidden = true;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-labelledby", "cookie-consent-title");
+    panel.innerHTML = '<div class="cookie-consent-copy"><h2 id="cookie-consent-title">We Value Your Privacy</h2><p>We use essential browser storage to keep this website working. With your permission, we may use non-essential analytics storage. You can accept or decline it, and change your choice later.</p><a href="privacy.html#cookies">Privacy Policy</a><p class="cookie-consent-error" id="cookie-consent-error" role="alert" hidden>We could not save your preference. Please enable browser storage and try again.</p></div><div class="cookie-consent-actions"><button type="button" class="cookie-consent-decline" data-cookie-choice="decline">Decline</button><button type="button" class="cookie-consent-accept" data-cookie-choice="accept">Accept All</button></div>';
+    document.body.appendChild(panel);
+
+    var settings = document.createElement("button");
+    settings.type = "button";
+    settings.className = "cookie-settings-link";
+    settings.textContent = "Cookie Settings";
+    settings.setAttribute("aria-controls", panel.id);
+    settings.setAttribute("aria-expanded", "false");
+    settings.addEventListener("click", function () {
+      settingsOpened = true;
+      panel.hidden = false;
+      document.body.classList.add("cookie-consent-open");
+      settings.setAttribute("aria-expanded", "true");
+      panel.querySelector("[data-cookie-choice='accept']").focus();
+    });
+    var footerLinks = document.querySelector(".legal-links");
+    var footer = document.querySelector(".cancel-footer");
+    if (footerLinks) footerLinks.appendChild(settings);
+    else if (footer) footer.appendChild(settings);
+
+    var choiceButtons = panel.querySelectorAll("[data-cookie-choice]");
+    choiceButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        var choice = button.dataset.cookieChoice;
+        var consent = {
+          choice: choice,
+          policy_version: COOKIE_POLICY_VERSION,
+          saved_at: Date.now()
+        };
+        try {
+          window.localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(consent));
+        } catch (error) {
+          var message = panel.querySelector("#cookie-consent-error");
+          message.hidden = false;
+          return;
+        }
+        window.PH_COOKIE_CONSENT = { analytics: choice === "accept" };
+        window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
+        panel.hidden = true;
+        document.body.classList.remove("cookie-consent-open");
+        settings.setAttribute("aria-expanded", "false");
+        if (settingsOpened) settings.focus();
+        settingsOpened = false;
+      });
+    });
+
+    var saved = null;
+    try {
+      saved = JSON.parse(window.localStorage.getItem(COOKIE_CONSENT_KEY) || "null");
+    } catch (error) {
+      panel.querySelector("#cookie-consent-error").hidden = false;
+    }
+    var consentAge = saved && Number.isFinite(saved.saved_at) ? Date.now() - saved.saved_at : -1;
+    if (
+      saved &&
+      ["accept", "decline"].indexOf(saved.choice) !== -1 &&
+      saved.policy_version === COOKIE_POLICY_VERSION &&
+      consentAge >= 0 &&
+      consentAge < COOKIE_CONSENT_TTL
+    ) {
+      window.PH_COOKIE_CONSENT = { analytics: saved.choice === "accept" };
+      window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
+    } else {
+      panel.hidden = false;
+      document.body.classList.add("cookie-consent-open");
+      settings.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  setupCookieConsent();
 
   /* ---------- Mobile menu ---------- */
   var toggle = document.querySelector(".nav-toggle");
@@ -159,6 +256,7 @@
   if (form) {
     var status = document.getElementById("form-status");
     var send = document.getElementById("send-btn");
+    var submissionKey = "";
     var rules = {
       service: function (v) { return v ? "" : "Choose a service so we can route your enquiry."; },
       first_name: function (v) { return v.trim() ? "" : "Enter your first name."; },
@@ -205,35 +303,46 @@
       /* spam trap: real visitors never fill this */
       if (form.elements["_honey"] && form.elements["_honey"].value) return;
 
+      try {
+        if (!submissionKey) submissionKey = createSubmissionKey();
+      } catch (error) {
+        status.className = "status bad";
+        status.textContent = error.message || "Secure contact submission is unavailable.";
+        return;
+      }
+
       var payload = {
-        name: form.elements.first_name.value.trim() + " " + form.elements.last_name.value.trim(),
         first_name: form.elements.first_name.value.trim(),
         last_name: form.elements.last_name.value.trim(),
         email: form.elements.email.value.trim(),
-        phone: form.elements.phone.value.trim() || "Not provided",
-        organization: form.elements.organization.value.trim() || "Not provided",
+        phone: form.elements.phone.value.trim(),
+        organization: form.elements.organization.value.trim(),
         service: form.elements.service.value,
         message: form.elements.message.value.trim(),
         _subject: "New website enquiry (" + form.elements.service.value + ") from " + form.elements.first_name.value.trim() + " " + form.elements.last_name.value.trim(),
-        _template: "table",
-        _captcha: "false"
+        website: form.elements["_honey"] ? form.elements["_honey"].value : "",
+        submission_key: submissionKey
       };
 
       send.disabled = true;
       var label = send.textContent;
       send.textContent = "Sending…";
 
-      fetch("https://formsubmit.co/ajax/" + FORM_RECIPIENT, {
+      fetch(CONTACT_API_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        headers: { apikey: CFG.SUPABASE_ANON_KEY || "", "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       })
-        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, body: j }; }); })
         .then(function (res) {
-          if (res.ok && String(res.body.success) === "true") {
+          if (res.ok && String(res.body.success) === "true" && res.body.pending) {
+            status.className = "status";
+            status.textContent = "Your message is being processed. Please wait a moment before submitting again.";
+          } else if (res.ok && String(res.body.success) === "true") {
             status.className = "status ok";
             status.textContent = "Thank you, " + payload.first_name + ". Your message has been sent to " + FORM_RECIPIENT + ". We will reply shortly.";
             form.reset();
+            submissionKey = "";
             form.querySelectorAll(".field").forEach(function (f) { f.classList.remove("invalid"); });
           } else {
             throw new Error(res.body && res.body.message ? res.body.message : "Send failed");
@@ -241,7 +350,7 @@
         })
         .catch(function () {
           status.className = "status bad";
-          var body = "Service: " + payload.service + "\nName: " + payload.name + "\nOrganization: " + payload.organization + "\nEmail: " + payload.email + "\nPhone: " + payload.phone + "\n\n" + payload.message;
+          var body = "Service: " + payload.service + "\nName: " + payload.first_name + " " + payload.last_name + "\nOrganization: " + payload.organization + "\nEmail: " + payload.email + "\nPhone: " + payload.phone + "\n\n" + payload.message;
           var mail = "mailto:" + FORM_RECIPIENT + "?subject=" + encodeURIComponent(payload._subject) + "&body=" + encodeURIComponent(body);
           status.innerHTML = "";
           status.appendChild(document.createTextNode("Your message could not be sent from the website. Please try again, or "));
