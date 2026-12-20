@@ -174,6 +174,24 @@ test('Supabase CLI installs fresh and reconciled legacy migrations locally', { t
 
     push(current, 'postgres', 0);
     push(current, 'postgres', 0);
+    const inspectionSql = await sql('inspect-migration-state.sql');
+    const freshBeforeInspection = await snapshot(fresh);
+    const freshInspection = await fresh.query(inspectionSql);
+    const freshReport = freshInspection.find(result => result.fields?.some(field => field.name === 'markers_checked'));
+    assert.ok(freshReport);
+    assert.deepEqual(freshReport.rows.filter(row => !row.recorded || row.markers_present !== row.markers_checked), []);
+    await fresh.query(inspectionSql);
+    assert.deepEqual(await snapshot(fresh), freshBeforeInspection);
+    const indexDefinition = (await fresh.query(
+      "SELECT pg_get_indexdef('public.event_payment_returns_expiry_idx'::regclass) AS definition",
+    )).rows[0].definition;
+    await fresh.query('DROP INDEX public.event_payment_returns_expiry_idx');
+    const partialBeforeInspection = await snapshot(fresh);
+    const partialInspection = await fresh.query(inspectionSql);
+    const partialReport = partialInspection.find(result => result.fields?.some(field => field.name === 'markers_checked'));
+    assert.match(partialReport.rows.find(row => row.version === '20261219233400').assessment, /missing inspected markers/);
+    assert.deepEqual(await snapshot(fresh), partialBeforeInspection);
+    await fresh.query(indexDefinition);
     await assert.rejects(legacyOnly.query(await sql('reconcile-consultation-history.sql')), /supabase_migrations/);
     await legacyOnly.query('ROLLBACK');
     await legacyGrant.query(await sql('migration-history/20261212_consultation_bookings.sql'));
@@ -218,6 +236,14 @@ test('Supabase CLI installs fresh and reconciled legacy migrations locally', { t
     assert.equal((await legacy.query("SELECT has_table_privilege('service_role', 'public.users', 'SELECT') AS allowed")).rows[0].allowed, false);
     assert.equal((await legacy.query("SELECT name FROM supabase_migrations.schema_migrations WHERE version = '20261212'")).rows[0].name, 'consultation_bookings');
     await legacy.query('GRANT SELECT ON public.users TO service_role');
+    await legacy.query("UPDATE public.consultation_types SET name = 'Initial Discovery' WHERE name = 'Initial Discovery Call'");
+    const legacyBeforeInspection = await snapshot(legacy);
+    const legacyInspection = await legacy.query(inspectionSql);
+    const legacyReport = legacyInspection.find(result => result.fields?.some(field => field.name === 'markers_checked'));
+    assert.equal(legacyReport.rows.find(row => row.version === '20261212000100').recorded, false);
+    assert.deepEqual(await snapshot(legacy), legacyBeforeInspection);
+    await rejectsWithoutChanges(legacy, /Consultation data does not establish/);
+    await legacy.query("UPDATE public.consultation_types SET name = 'Initial Discovery Call' WHERE name = 'Initial Discovery'");
 
     async function rejectsChangedSchema() {
       await rejectsWithoutChanges(legacy, /Consultation SQL effects do not match/);

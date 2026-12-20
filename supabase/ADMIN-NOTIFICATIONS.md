@@ -42,7 +42,19 @@ Supabase Realtime and refreshes periodically as a fallback.
 The public site stores a visitor's accept/decline choice in browser local
 storage for 180 days. The policy-version constant is in
 `assets/js/main.js`; increment it after a material cookie-policy change so
-visitors are prompted again. There are currently no analytics or Google Tag
-Manager scripts in the site. The consent code does not load analytics; it
-publishes the accepted analytics preference for any future consent-gated
-integration.
+visitors are prompted again. The public pages load Google Tag Manager only
+after consent; withdrawing consent reloads the page to stop active tags. The
+blocking dialog can be reopened through Cookie Preferences. If browser storage
+is unavailable, visitors can continue with their choice for the current page
+and will be asked again on the next page. Withdrawing a previously stored
+acceptance first clears it before reloading; if that is impossible, the dialog
+explains that active analytics cannot be disabled without closing the page.
+The embedded Google map is also consent-gated; its external link remains
+available. The consultation cancellation page is excluded because its
+cancellation token is held in memory. The booking redirect does not load the container; its
+destination handles consent and loading.
+
+On event payment returns, the page removes payment identifiers from the URL
+before verification and suppresses Google Tag Manager for that page load. The
+page also uses a no-referrer policy. The initial callback request can still
+appear in hosting or other infrastructure logs; these controls do not erase it.

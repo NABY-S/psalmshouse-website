@@ -19,40 +19,72 @@
 
   /* ---------- Cookie consent ---------- */
   var COOKIE_CONSENT_KEY = "ph_cookie_consent";
-  var COOKIE_POLICY_VERSION = "2026-12-15";
+  var COOKIE_POLICY_VERSION = "2026-12-19";
   var COOKIE_CONSENT_TTL = 180 * 24 * 60 * 60 * 1000;
 
   function setupCookieConsent() {
     var settingsOpened = false;
-    var panel = document.createElement("section");
+    var pendingChoice = null;
+    var panel = document.createElement("dialog");
     panel.id = "cookie-consent";
     panel.className = "cookie-consent";
-    panel.hidden = true;
-    panel.setAttribute("role", "region");
     panel.setAttribute("aria-labelledby", "cookie-consent-title");
-    panel.innerHTML = '<div class="cookie-consent-copy"><h2 id="cookie-consent-title">We Value Your Privacy</h2><p>We use essential browser storage to keep this website working. With your permission, we may use non-essential analytics storage. You can accept or decline it, and change your choice later.</p><a href="privacy.html#cookies">Privacy Policy</a><p class="cookie-consent-error" id="cookie-consent-error" role="alert" hidden>We could not save your preference. Please enable browser storage and try again.</p></div><div class="cookie-consent-actions"><button type="button" class="cookie-consent-decline" data-cookie-choice="decline">Decline</button><button type="button" class="cookie-consent-accept" data-cookie-choice="accept">Accept All</button></div>';
+    panel.setAttribute("aria-describedby", "cookie-consent-description");
+    panel.innerHTML = '<div class="cookie-consent-copy"><h2 id="cookie-consent-title">We Value Your Privacy</h2><p id="cookie-consent-description">We use essential browser storage to keep this website working. With your permission, we may use optional analytics and an embedded Google map. You can accept or decline them, and change your choice later.</p><a href="privacy.html#cookies">Privacy Policy</a><p class="cookie-consent-error" id="cookie-consent-error" role="alert" hidden>We could not save your preference. Try again or continue with this choice for this page only.</p></div><div class="cookie-consent-actions"><button type="button" class="cookie-consent-decline" data-cookie-choice="decline">Decline Optional Cookies</button><button type="button" class="cookie-consent-accept" data-cookie-choice="accept">Accept All Cookies</button><button type="button" class="cookie-consent-temporary" hidden>Continue without saving</button></div>';
     document.body.appendChild(panel);
+    panel.addEventListener("cancel", function (event) { event.preventDefault(); });
+    var map = document.querySelector("[data-cookie-map]");
+    var mapNote = document.querySelector(".map-consent-note");
+    if (map) {
+      window.addEventListener("ph:cookie-consent-changed", function (event) {
+        var allowed = event.detail && event.detail.analytics === true;
+        if (allowed) map.src = map.dataset.cookieMap;
+        else map.removeAttribute("src");
+        map.hidden = !allowed;
+        if (mapNote) mapNote.hidden = allowed;
+      });
+    }
 
     var settings = document.createElement("button");
     settings.type = "button";
     settings.className = "cookie-settings-link";
-    settings.textContent = "Cookie Settings";
+    settings.textContent = "Cookie Preferences";
     settings.setAttribute("aria-controls", panel.id);
     settings.setAttribute("aria-expanded", "false");
     settings.addEventListener("click", function () {
       settingsOpened = true;
-      panel.hidden = false;
-      document.body.classList.add("cookie-consent-open");
-      settings.setAttribute("aria-expanded", "true");
-      panel.querySelector("[data-cookie-choice='accept']").focus();
+      openPanel();
     });
     var footerLinks = document.querySelector(".legal-links");
     var footer = document.querySelector(".cancel-footer");
     if (footerLinks) footerLinks.appendChild(settings);
     else if (footer) footer.appendChild(settings);
 
-    var choiceButtons = panel.querySelectorAll("[data-cookie-choice]");
-    choiceButtons.forEach(function (button) {
+    function openPanel() {
+      pendingChoice = null;
+      panel.querySelector("#cookie-consent-error").hidden = true;
+      panel.querySelector(".cookie-consent-temporary").hidden = true;
+      document.documentElement.classList.add("cookie-consent-open");
+      document.body.classList.add("cookie-consent-open");
+      settings.setAttribute("aria-expanded", "true");
+      if (!panel.open) panel.showModal();
+      panel.querySelector("[data-cookie-choice='decline']").focus();
+    }
+
+    function applyChoice(choice) {
+      pendingChoice = null;
+      panel.close();
+      document.documentElement.classList.remove("cookie-consent-open");
+      document.body.classList.remove("cookie-consent-open");
+      settings.setAttribute("aria-expanded", "false");
+      if (settingsOpened) settings.focus();
+      settingsOpened = false;
+      window.PH_COOKIE_CONSENT = { analytics: choice === "accept" };
+      window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
+      window.dispatchEvent(new CustomEvent("ph:cookie-consent-closed"));
+    }
+
+    panel.querySelectorAll("[data-cookie-choice]").forEach(function (button) {
       button.addEventListener("click", function () {
         var choice = button.dataset.cookieChoice;
         var consent = {
@@ -63,41 +95,70 @@
         try {
           window.localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(consent));
         } catch (error) {
-          var message = panel.querySelector("#cookie-consent-error");
-          message.hidden = false;
+          console.warn("Could not save cookie preference:", error);
+          pendingChoice = choice;
+          panel.querySelector("#cookie-consent-error").textContent = "We could not save your preference. Try again or continue with this choice for this page only.";
+          panel.querySelector("#cookie-consent-error").hidden = false;
+          panel.querySelector(".cookie-consent-temporary").hidden = false;
           return;
         }
-        window.PH_COOKIE_CONSENT = { analytics: choice === "accept" };
-        window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
-        panel.hidden = true;
-        document.body.classList.remove("cookie-consent-open");
-        settings.setAttribute("aria-expanded", "false");
-        if (settingsOpened) settings.focus();
-        settingsOpened = false;
+        panel.querySelector("#cookie-consent-error").hidden = true;
+        panel.querySelector(".cookie-consent-temporary").hidden = true;
+        applyChoice(choice);
       });
     });
+    panel.querySelector(".cookie-consent-temporary").addEventListener("click", function () {
+      if (!pendingChoice) return;
+      if (pendingChoice === "decline" && window.PH_COOKIE_CONSENT && window.PH_COOKIE_CONSENT.analytics) {
+        try {
+          window.localStorage.removeItem(COOKIE_CONSENT_KEY);
+        } catch (error) {
+          console.warn("Could not clear previous cookie consent:", error);
+          panel.querySelector("#cookie-consent-error").textContent = "We could not disable active analytics. Please enable browser storage and try again, or close this page.";
+          return;
+        }
+      }
+      applyChoice(pendingChoice);
+    });
+
+    function validConsent(saved) {
+      var consentAge = saved && Number.isFinite(saved.saved_at) ? Date.now() - saved.saved_at : -1;
+      return saved && ["accept", "decline"].indexOf(saved.choice) !== -1 &&
+        saved.policy_version === COOKIE_POLICY_VERSION && consentAge >= 0 && consentAge < COOKIE_CONSENT_TTL;
+    }
+
+    function applySavedConsent(saved) {
+      if (!validConsent(saved)) {
+        window.PH_COOKIE_CONSENT = { analytics: false };
+        window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
+        openPanel();
+        return;
+      }
+      if (panel.open) {
+        applyChoice(saved.choice);
+        return;
+      }
+      window.PH_COOKIE_CONSENT = { analytics: saved.choice === "accept" };
+      window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
+    }
 
     var saved = null;
     try {
       saved = JSON.parse(window.localStorage.getItem(COOKIE_CONSENT_KEY) || "null");
     } catch (error) {
-      panel.querySelector("#cookie-consent-error").hidden = false;
+      console.warn("Could not read cookie preference:", error);
     }
-    var consentAge = saved && Number.isFinite(saved.saved_at) ? Date.now() - saved.saved_at : -1;
-    if (
-      saved &&
-      ["accept", "decline"].indexOf(saved.choice) !== -1 &&
-      saved.policy_version === COOKIE_POLICY_VERSION &&
-      consentAge >= 0 &&
-      consentAge < COOKIE_CONSENT_TTL
-    ) {
-      window.PH_COOKIE_CONSENT = { analytics: saved.choice === "accept" };
-      window.dispatchEvent(new CustomEvent("ph:cookie-consent-changed", { detail: window.PH_COOKIE_CONSENT }));
-    } else {
-      panel.hidden = false;
-      document.body.classList.add("cookie-consent-open");
-      settings.setAttribute("aria-expanded", "true");
-    }
+    applySavedConsent(saved);
+    window.addEventListener("storage", function (event) {
+      if (event.key !== COOKIE_CONSENT_KEY && event.key !== null) return;
+      var updated = null;
+      try {
+        updated = JSON.parse(event.newValue || "null");
+      } catch (error) {
+        console.warn("Could not read updated cookie preference:", error);
+      }
+      applySavedConsent(updated);
+    });
   }
 
   setupCookieConsent();

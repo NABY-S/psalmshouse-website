@@ -16,17 +16,54 @@ export function config() {
   return value;
 }
 
+function configuredOrigins(allowedOrigin: string) {
+  return [
+    allowedOrigin,
+    "https://naby-s.github.io",
+    ...env("ALLOWED_ORIGINS").split(",").filter((value) => value.trim()),
+  ].map((value) => {
+    const candidate = value.trim().replace(/\/$/, "");
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      throw new Error("ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins only.");
+    }
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.origin !== candidate ||
+        parsed.username || parsed.password || candidate.includes("*")) {
+      throw new Error("ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins only.");
+    }
+    return parsed.origin;
+  });
+}
+
 export function corsHeaders(request: Request, allowedOrigin: string) {
   const origin = request.headers.get("origin");
-  if (!origin || origin.replace(/\/$/, "") !== allowedOrigin) {
+  if (!origin || !configuredOrigins(allowedOrigin).includes(origin)) {
     throw new Error("This website is not allowed to use event registration.");
   }
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
+}
+
+export function paymentCallbackUrl(allowedOrigin: string) {
+  const candidate = env("PAYMENT_CALLBACK_ORIGIN").replace(/\/$/, "");
+  let origin: URL;
+  try {
+    origin = new URL(candidate);
+  } catch {
+    throw new Error("Secure payment callback is not configured.");
+  }
+  if (origin.protocol !== "https:" || origin.origin !== candidate ||
+      origin.username || origin.password || origin.hostname.endsWith(".github.io") ||
+      !configuredOrigins(allowedOrigin).includes(origin.origin)) {
+    throw new Error("Secure payment callback is not configured.");
+  }
+  return new URL("/api/payment-callback", origin).toString();
 }
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}) {

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script src="assets/js/gtm.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contact | PsalmsHouse Consultancy</title>
@@ -13,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=20261215-consent-notifications">
+<link rel="stylesheet" href="assets/css/style.css?v=20261220-consent-modal">
 <script>try{if(!sessionStorage.getItem("ph_seen")){document.documentElement.classList.add("ph-load")}}catch(e){}</script>
 </head>
 <body>
@@ -104,7 +105,8 @@
       </aside>
     </div>
     <div class="mapbox">
-      <iframe title="Map showing PsalmsHouse Consultancy in Cantonments, Accra" src="https://maps.google.com/maps?q=Cantonments,+Accra,+Ghana&amp;z=14&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      <iframe title="Map showing PsalmsHouse Consultancy in Cantonments, Accra" data-cookie-map="https://maps.google.com/maps?q=Cantonments,+Accra,+Ghana&amp;z=14&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen hidden></iframe>
+      <p class="map-consent-note">Accept optional cookies to view the embedded map, or use the Google Maps link below.</p>
       <div class="mapbar"><span>Cantonments, Accra, Ghana</span><a href="https://www.google.com/maps/search/?api=1&amp;query=Cantonments,+Accra,+Ghana" target="_blank" rel="noopener">Open in Google Maps</a></div>
     </div>
   </div>
@@ -163,7 +165,7 @@
 </a>
 <script>document.getElementById("yr").textContent=new Date().getFullYear();</script>
 <script src="assets/js/config.js"></script>
-<script src="assets/js/main.js?v=20261215-consent-notifications"></script>
+<script src="assets/js/main.js?v=20261220-consent-modal"></script>
 <script src="assets/js/motion.js"></script>
 <script>(function(){var p=document.getElementById("preloader"),d=document.documentElement;if(!p)return;
 function hide(){p.classList.add("is-done");setTimeout(function(){d.classList.remove("ph-load");p.style.display="none"},650);try{sessionStorage.setItem("ph_seen","1")}catch(e){}}

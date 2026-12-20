@@ -6,6 +6,8 @@ const secret = randomUUID();
 const publicKey = randomUUID();
 const serviceKey = randomUUID();
 const origin = 'https://website.example.test';
+const callbackOrigin = 'https://return.example.test';
+const githubOrigin = 'https://naby-s.github.io';
 const url = 'https://database.example.test';
 const reference = `PH-${randomUUID()}`;
 const eventId = randomUUID();
@@ -15,6 +17,8 @@ const values = {
   SUPABASE_SERVICE_ROLE_KEY: serviceKey,
   PUBLIC_API_KEY: publicKey,
   ALLOWED_ORIGIN: origin,
+  ALLOWED_ORIGINS: callbackOrigin,
+  PAYMENT_CALLBACK_ORIGIN: callbackOrigin,
   PAYSTACK_SECRET_KEY: secret,
 };
 const handlers = [];
@@ -22,7 +26,8 @@ globalThis.Deno = { env: { get: (name) => values[name] }, serve: (handler) => ha
 await import('../../functions/verify-payment/index.ts');
 await import('../../functions/register-event/index.ts');
 await import('../../functions/paystack-webhook/index.ts');
-const [verify, register, webhook] = handlers;
+await import('../../functions/refund-event/index.ts');
+const [verify, register, webhook, refund] = handlers;
 const originalFetch = globalThis.fetch;
 const calls = [];
 let mode = 'verified';
@@ -71,10 +76,10 @@ globalThis.fetch = async (target, options = {}) => {
   throw new Error(`Unexpected outbound request: ${address}`);
 };
 
-function request(path, body) {
+function request(path, body, requestOrigin = origin) {
   return new Request(`${url}/functions/v1/${path}`, {
     method: 'POST',
-    headers: { origin, apikey: publicKey, 'content-type': 'application/json', 'x-real-ip': '127.0.0.1' },
+    headers: { origin: requestOrigin, apikey: publicKey, 'content-type': 'application/json', 'x-real-ip': '127.0.0.1' },
     body: JSON.stringify(body),
   });
 }
@@ -105,15 +110,59 @@ test('paid registration initializes a checkout with the event callback', async (
   mode = 'paid-success';
   const result = await register(request('register-event', {
     event_id: eventId, name: 'Buyer', email: 'buyer@example.test', phone: '123',
-  }));
+  }, githubOrigin));
   assert.equal(result.status, 200);
+  assert.equal(result.headers.get('access-control-allow-origin'), githubOrigin);
   assert.equal((await result.json()).authorization_url, 'https://checkout.example.test/start');
   const initialize = calls.find((call) => call.address === 'https://api.paystack.co/transaction/initialize');
   const callback = new URL(JSON.parse(initialize.options.body).callback_url);
-  assert.equal(callback.origin, origin);
-  assert.equal(callback.pathname, '/event.html');
-  assert.equal(callback.searchParams.get('payment'), 'verify');
-  assert.equal(callback.searchParams.get('e'), 'event');
+  assert.equal(callback.origin, callbackOrigin);
+  assert.equal(callback.pathname, '/api/payment-callback');
+  assert.equal(callback.search, '');
+});
+
+test('preflight permits exact GitHub Pages and configured return origins only', async () => {
+  for (const handler of [register, verify, refund]) {
+    for (const allowed of [origin, githubOrigin, callbackOrigin]) {
+      const result = await handler(new Request(`${url}/functions/v1/test`, {
+        method: 'OPTIONS', headers: { origin: allowed },
+      }));
+      assert.equal(result.status, 200);
+      assert.equal(result.headers.get('access-control-allow-origin'), allowed);
+      assert.equal(result.headers.get('access-control-allow-credentials'), null);
+    }
+    for (const denied of ['https://attacker.example', 'https://naby-s.github.io.attacker.example', 'null']) {
+      const result = await handler(new Request(`${url}/functions/v1/test`, {
+        method: 'OPTIONS', headers: { origin: denied },
+      }));
+      assert.ok(result.status >= 400);
+      assert.equal(result.headers.get('access-control-allow-origin'), null);
+    }
+  }
+  values.ALLOWED_ORIGINS = '*';
+  const invalid = await register(new Request(`${url}/functions/v1/register-event`, {
+    method: 'OPTIONS', headers: { origin: githubOrigin },
+  }));
+  assert.equal(invalid.status, 400);
+  values.ALLOWED_ORIGINS = callbackOrigin;
+});
+
+test('paid registrations fail before reservation for missing or invalid callback origins', async () => {
+  mode = 'paid-success';
+  for (const candidate of ['', 'http://return.example.test', 'https://return.example.test/path',
+    'https://return.example.test/?a=1', 'https://user@return.example.test',
+    'https://naby-s.github.io', 'https://return.example.test/#fragment',
+    'https://unapproved.example.test']) {
+    calls.length = 0;
+    values.PAYMENT_CALLBACK_ORIGIN = candidate;
+    const result = await register(request('register-event', {
+      event_id: eventId, name: 'Buyer', email: 'buyer@example.test', phone: '123',
+    }));
+    assert.equal(result.status, 503, candidate);
+    assert.equal(calls.some((call) => call.address.endsWith('/rpc/create_event_registration')), false);
+    assert.equal(calls.some((call) => call.address.includes('api.paystack.co')), false);
+  }
+  values.PAYMENT_CALLBACK_ORIGIN = callbackOrigin;
 });
 
 test('review-required payment is not presented as confirmed', async () => {
@@ -137,12 +186,14 @@ test('existing registration records failed initialization through the ledger RPC
 test('free registration remains free if confirmation email is not configured', async () => {
   calls.length = 0;
   mode = 'free';
+  values.PAYMENT_CALLBACK_ORIGIN = '';
   const result = await register(request('register-event', {
     event_id: eventId, name: 'Buyer', email: 'buyer@example.test', phone: '123',
   }));
   assert.equal(result.status, 200);
   assert.equal((await result.json()).registered, true);
   assert.equal(calls.some((call) => call.address.includes('api.paystack.co')), false);
+  values.PAYMENT_CALLBACK_ORIGIN = callbackOrigin;
 });
 
 test('signed webhook uses the same verification path', async () => {

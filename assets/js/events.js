@@ -199,7 +199,7 @@
   /* ---------- detail page ---------- */
   function detailPage() {
     var root = $("#ev-detail"); if (!root) return;
-    var slug = new URLSearchParams(location.search).get("e");
+    var slug = window.PH_EVENT_SLUG || new URLSearchParams(location.search).get("e");
     if (DEMO) $("#demo-note").hidden = false;
     function missing() { root.innerHTML = '<div class="ev-empty"><p class="k">Event not found.</p><p>It may have been unpublished or the link is incorrect.</p><a class="btn btn-brand" href="events.html">View all events</a></div>'; }
     if (!slug) return missing();
@@ -252,7 +252,14 @@
       }
       function showRegistrationSuccess(message) {
         registrationSuccessDialog.message.textContent = message;
-        registrationSuccessDialog.dialog.showModal();
+        var consent = document.getElementById("cookie-consent");
+        if (consent && consent.open) {
+          window.addEventListener("ph:cookie-consent-closed", function () {
+            registrationSuccessDialog.dialog.showModal();
+          }, { once: true });
+        } else {
+          registrationSuccessDialog.dialog.showModal();
+        }
       }
       if (registrationForm) registrationForm.onsubmit = async function (event) {
         event.preventDefault();
@@ -283,35 +290,27 @@
           submit.textContent = registerLabel;
         }
       };
-      var paymentStatus = new URLSearchParams(location.search);
-      var paymentReference = paymentStatus.get("reference") || paymentStatus.get("trxref");
-      if (paymentStatus.get("payment") === "verify" && paymentReference) {
+      if (window.PH_PAYMENT_RESULT) {
         showRegistrationMessage("Checking your payment with Paystack...");
-        fetch(CFG.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/verify-payment", {
-          method: "POST",
-          headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: "Bearer " + CFG.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({ reference: paymentReference })
-        }).then(function (response) {
-          return response.json().then(function (result) {
-            if (!response.ok) throw new Error(result.error || "Payment could not be confirmed.");
-            showRegistrationMessage(result.email_sent ? "Payment confirmed. Your registration and event details have been emailed to you." : result.email_pending ? "Payment confirmed. Your event confirmation email is being sent." : "Payment confirmed. Your registration is complete.");
-            showRegistrationSuccess(result.email_sent ? "Your payment is confirmed, and your registration details have been emailed to you." : result.email_pending ? "Your payment is confirmed. Your confirmation email is being sent." : "Your payment is confirmed, and your registration is complete.");
-            if (registrationForm) {
-              registrationForm.querySelectorAll("input,button").forEach(function (field) { field.disabled = true; });
-              $("#registration-submit").textContent = "Payment confirmed";
-              $(".registration-payment-note", registrationForm).hidden = true;
-            }
-            var cleanUrl = new URL(location.href);
-            cleanUrl.searchParams.delete("payment");
-            cleanUrl.searchParams.delete("reference");
-            cleanUrl.searchParams.delete("trxref");
-            history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search);
-          });
-        }).catch(function (error) {
-          showRegistrationMessage(functionError(error, "verify-payment"), true);
+        window.PH_PAYMENT_RESULT.then(function (outcome) {
+          if (outcome.missing) {
+            showRegistrationMessage("We could not find a Paystack payment reference. Please contact the event organiser.", true);
+            return;
+          }
+          if (outcome.error) {
+            showRegistrationMessage(functionError(outcome.error, "verify-payment"), true);
+            return;
+          }
+          var result = outcome.result;
+          showRegistrationMessage(result.email_sent ? "Payment confirmed. Your registration and event details have been emailed to you." : result.email_pending ? "Payment confirmed. Your event confirmation email is being sent." : "Payment confirmed. Your registration is complete.");
+          showRegistrationSuccess(result.email_sent ? "Your payment is confirmed, and your registration details have been emailed to you." : result.email_pending ? "Your payment is confirmed. Your confirmation email is being sent." : "Your payment is confirmed, and your registration is complete.");
+          if (registrationForm) {
+            registrationForm.querySelectorAll("input,button").forEach(function (field) { field.disabled = true; });
+            $("#registration-submit").textContent = "Payment confirmed";
+            var paymentNote = $(".registration-payment-note", registrationForm);
+            if (paymentNote) paymentNote.hidden = true;
+          }
         });
-      } else if (paymentStatus.get("payment") === "verify") {
-        showRegistrationMessage("We could not find a Paystack payment reference. Please contact the event organiser.", true);
       }
     }).catch(function () { missing(); });
   }

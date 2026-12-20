@@ -4,6 +4,7 @@ import {
   corsHeaders,
   database,
   json,
+  paymentCallbackUrl,
   paystackCurrencies,
   sendRegistrationEmail,
   withinRegistrationRateLimit,
@@ -42,6 +43,15 @@ Deno.serve(async (request: Request) => {
       return json({ error: "This event uses a currency not supported by Paystack. Please contact the organiser." }, 400, headers);
     }
     if (paid && !cfg.paystackKey) return json({ error: "Paystack is not configured yet." }, 503, headers);
+    let callbackUrl: string | null = null;
+    if (paid) {
+      try {
+        callbackUrl = paymentCallbackUrl(cfg.origin);
+      } catch {
+        console.error("Secure payment callback is not configured.");
+        return json({ error: "Paid registration is temporarily unavailable. Please contact the organiser." }, 503, headers);
+      }
+    }
     const reference = paid ? `PH-${crypto.randomUUID()}` : null;
     const result = await database("rpc/create_event_registration", {
       method: "POST",
@@ -79,9 +89,6 @@ Deno.serve(async (request: Request) => {
       return json({ registered: true, email_sent: true, message: "Your registration is confirmed. Check your email for event details." }, 200, headers);
     }
 
-    const callback = new URL(`${cfg.origin}/event.html`);
-    callback.searchParams.set("e", event.slug);
-    callback.searchParams.set("payment", "verify");
     const paystackResponse = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: {
@@ -93,7 +100,7 @@ Deno.serve(async (request: Request) => {
         amount: result.amount_subunits,
         currency: result.currency,
         reference,
-        callback_url: callback.toString(),
+        callback_url: callbackUrl,
         metadata: { registration_id: result.registration_id, event_id: eventId },
       }),
     });
