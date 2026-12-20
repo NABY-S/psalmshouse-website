@@ -1,0 +1,33 @@
+{
+  "routes": [
+    {
+      "src": "/event\\.html",
+      "has": [{ "type": "query", "key": "payment", "value": "verify" }],
+      "dest": "/api/payment-callback"
+    },
+    {
+      "src": "/event\\.html",
+      "has": [{ "type": "query", "key": "reference" }],
+      "dest": "/api/payment-callback"
+    },
+    {
+      "src": "/event\\.html",
+      "has": [{ "type": "query", "key": "trxref" }],
+      "dest": "/api/payment-callback"
+    },
+    {
+      "src": "/event\\.html",
+      "has": [{ "type": "query", "key": "transaction_id" }],
+      "dest": "/api/payment-callback"
+    },
+    {
+      "src": "/payment-return\\.html",
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+      },
+      "continue": true
+    }
+  ]
+}
