@@ -6,7 +6,11 @@ New files:
 
 - `book-consultation.html`, `assets/css/consultation.css`, `assets/js/consultation.js`
 - `cancel-consultation.html`, `assets/js/cancel-consultation.js`
-- `supabase/migrations/20261212_consultation_bookings.sql`
+- `supabase/migrations/20261212000000_check_legacy_consultation_history.sql`
+- `supabase/migrations/20261212000100_consultation_bookings.sql`
+- `supabase/migrations/20261212000200_grant_service_role_users_select.sql`
+- `supabase/migration-history/` for the two original migration files
+- `supabase/reconcile-consultation-history.sql` for reviewed legacy history reconciliation
 - `supabase/migrations/20261212181000_consultation_client_cancellation.sql`
 - `supabase/functions/consultation-api/index.ts`
 - `vercel.json` for the extensionless public route
@@ -21,10 +25,30 @@ The existing Supabase sign-in flow and `users` role table remain unchanged. `sup
 
 ## 1. Preserve the existing database
 
-The consultation schema is already installed and configured. **Do not rerun**
-`migrations/20261212_consultation_bookings.sql`, and do not drop, recreate, or
-replace existing consultation tables, functions, triggers, policies, or booking
-data. The public booking API uses the existing `consultation_types`,
+The original consultation and service-role grant files shared version
+`20261212`. Their unchanged contents and original filenames are preserved in
+`migration-history/`; their executable copies have unique 14-digit versions.
+The preceding guard prevents replay when legacy history or unrecorded
+consultation tables or functions are present. An existing database is not reconciled merely
+by updating these files.
+
+Before any existing database is migrated, inspect its migration history and
+consultation objects, take a tested backup, and rehearse on a restored copy.
+`reconcile-consultation-history.sql` is a separate, manually approved transaction,
+not an automated migration. It supports a legacy `20261212` row recording either
+archived file with statements matching Supabase CLI 3.4.0, or already-reconciled
+history. It independently checks the original SQL effects and direct service-role
+SELECT grant; it never creates that grant or changes consultation data, objects,
+or permissions. It preserves recorded statements and changes only migration
+history when all checks pass. Its strict catalog reference was generated from the
+archived SQL on PostgreSQL 17; changed schema, seed data, catalog formatting,
+missing grants, or ambiguous history cause it to abort for individual review.
+Run only during a maintenance window. Do not use `--include-all` to bypass this
+process.
+
+On an existing installation, **do not rerun** the consultation SQL or drop,
+recreate, or replace its tables, functions, triggers, policies, or booking data.
+The public booking API uses the existing `consultation_types`,
 `consultation_settings`, `consultation_availability`, `consultation_bookings`,
 and `consultation_rate_limits` objects.
 

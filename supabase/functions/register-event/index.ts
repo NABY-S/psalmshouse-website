@@ -99,17 +99,16 @@ Deno.serve(async (request: Request) => {
     });
     const payment = await paystackResponse.json();
     if (!paystackResponse.ok || !payment.status || !payment.data?.authorization_url) {
-      await database(`registrations?id=eq.${encodeURIComponent(result.registration_id)}`, {
-        method: "PATCH",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ registration_status: "cancelled", payment_status: "failed" }),
+      await database("rpc/record_event_payment_initialization_failure", {
+        method: "POST",
+        body: JSON.stringify({ p_reference: reference }),
       });
-      console.error("Paystack initialization failed:", payment);
+      console.error("Paystack initialization failed:", paystackResponse.status);
       return json({ error: "We could not start the payment. Please try again or contact the organiser." }, 502, headers);
     }
     return json({ registered: true, authorization_url: payment.data.authorization_url }, 200, headers);
   } catch (error) {
-    console.error("Event registration failed:", error);
+    console.error("Event registration failed.");
     const message = error instanceof Error ? error.message : "Registration could not be completed.";
     return json({ error: message }, 400, headers);
   }

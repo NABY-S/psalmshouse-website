@@ -1,6 +1,7 @@
 -- PsalmsHouse Consultancy: Event Management System (Supabase / PostgreSQL)
 -- Run this whole file once in Supabase: SQL Editor > New query > Run.
--- Safe to re-run: it uses "if not exists" / "or replace" / "drop policy if exists".
+-- Baseline schema: apply the forward migrations afterwards.
+-- Re-running this file does not replace the migrated registration function.
 
 create extension if not exists pgcrypto;
 
@@ -149,6 +150,10 @@ end $$;
 revoke all on function public.check_event_registration_rate_limit(text) from public, anon, authenticated;
 grant execute on function public.check_event_registration_rate_limit(text) to service_role;
 
+do $install$
+begin
+if to_regprocedure('public.reserve_event_registration(uuid,text,text,text,jsonb,text,text,uuid)') is null then
+execute $definition$
 create or replace function public.create_event_registration(
   p_event_id uuid,
   p_participant_name text,
@@ -235,6 +240,9 @@ begin
     'email', normalized_email
   );
 end $$;
+$definition$;
+end if;
+end $install$;
 revoke all on function public.create_event_registration(uuid, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.create_event_registration(uuid, text, text, text, text) to service_role;
 

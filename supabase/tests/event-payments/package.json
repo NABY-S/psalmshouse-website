@@ -1,0 +1,15 @@
+{
+  "name": "event-payment-database-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:types && node --test",
+    "test:types": "tsc --noEmit --allowImportingTsExtensions --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom deno.d.ts ../../functions/_shared/registration.ts ../../functions/_shared/refunds.ts ../../functions/register-event/index.ts ../../functions/verify-payment/index.ts ../../functions/refund-event/index.ts ../../functions/paystack-webhook/index.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "8.23.1",
+    "typescript": "5.9.3"
+  }
+}

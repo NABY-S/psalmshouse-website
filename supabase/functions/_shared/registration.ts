@@ -141,13 +141,27 @@ export async function sendRegistrationEmail(registration: any, event: any, paid:
   });
   if (!response.ok) {
     const detail = await response.text();
-    console.error("Resend email delivery failed:", response.status, detail);
+    console.error("Resend email delivery failed:", response.status);
     if (/domain is not verified/i.test(detail)) {
       throw new Error("RESEND_DOMAIN_NOT_VERIFIED");
     }
     throw new Error("Registration was saved, but the confirmation email could not be sent.");
   }
   return true;
+}
+
+export async function fetchPaystackTransaction(reference: string, signal?: AbortSignal) {
+  const cfg = config();
+  if (!cfg.paystackKey) throw new Error("Paystack is not configured. Set PAYSTACK_SECRET_KEY in Supabase.");
+  const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${cfg.paystackKey}` },
+    signal,
+  });
+  const verification = await response.json();
+  if (!response.ok || !verification.status) {
+    throw new Error("Paystack has not confirmed this payment yet.");
+  }
+  return verification.data;
 }
 
 export async function confirmPaystackPayment(reference: string) {
@@ -159,32 +173,40 @@ export async function confirmPaystackPayment(reference: string) {
   const registration = matches?.[0];
   if (!registration) throw new Error("No registration was found for this payment.");
 
-  const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-    headers: { Authorization: `Bearer ${cfg.paystackKey}` },
-  });
-  const verification = await response.json();
-  if (!response.ok || !verification.status || verification.data?.status !== "success") {
+  const transaction = await fetchPaystackTransaction(reference);
+  if (transaction?.status !== "success") {
     throw new Error("Paystack has not confirmed this payment yet.");
   }
-  const transaction = verification.data;
-  const events = await database(`events?id=eq.${encodeURIComponent(registration.event_id)}&select=*`);
-  const event = events?.[0];
   if (
-    !event || transaction.reference !== reference ||
+    transaction.reference !== reference ||
     Number(transaction.amount) !== Number(registration.payment_amount) ||
     transaction.currency !== registration.payment_currency ||
-    String(transaction.customer?.email || "").toLowerCase() !== registration.email.toLowerCase()
+    String(transaction.customer?.email || "").toLowerCase() !== registration.email.toLowerCase() ||
+    !["test", "live"].includes(transaction.domain) ||
+    !["string", "number"].includes(typeof transaction.id) ||
+    (typeof transaction.id === "number" && (!Number.isSafeInteger(transaction.id) || transaction.id <= 0)) ||
+    !String(transaction.id).trim()
   ) {
     throw new Error("Payment details did not match the event registration.");
   }
 
-  if (registration.payment_status !== "paid") {
-    await database(`registrations?id=eq.${encodeURIComponent(registration.id)}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ payment_status: "paid", registration_status: "confirmed" }),
-    });
+  const outcome = await database("rpc/record_verified_event_payment", {
+    method: "POST",
+    body: JSON.stringify({
+      p_reference: reference,
+      p_transaction_id: String(transaction.id),
+      p_amount: transaction.amount,
+      p_currency: transaction.currency,
+      p_email: transaction.customer.email,
+      p_environment: transaction.domain,
+    }),
+  });
+  if (!outcome.confirmed) {
+    return { confirmed: false, status: outcome.status };
   }
+  const events = await database(`events?id=eq.${encodeURIComponent(registration.event_id)}&select=*`);
+  const event = events?.[0];
+  if (!event) throw new Error("The confirmed event is no longer available. Please contact the organiser.");
   if (registration.confirmation_sent_at) {
     return { confirmed: true, email_sent: true, event_title: event.title };
   }

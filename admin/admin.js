@@ -189,6 +189,12 @@
     async deleteUser(id) { if (DEMO) { var d = ddb(); d.users = d.users.filter(function (x) { return x.id !== id; }); dsave(); return; } await sb("/rest/v1/users?id=eq." + id, { method: "DELETE" }); },
     async logs() { if (DEMO) return ddb().logs.map(function (l) { return Object.assign({}, l, { who: l.user_name }); }); var r = await sb("/rest/v1/activity_logs?select=*,users(full_name,email)&order=timestamp.desc&limit=200"); return r.map(function (l) { l.who = l.users ? (l.users.full_name || l.users.email) : "System"; return l; }); },
     async regs() { if (DEMO) return ddb().registrations.slice(); return sb("/rest/v1/registrations?select=*&order=created_at.desc"); },
+    async payments() { if (DEMO) return []; return sb("/rest/v1/event_payments?select=id,registration_id,amount,currency,status,verified_at&order=created_at.desc"); },
+    async refunds() { if (DEMO) return []; return sb("/rest/v1/event_refunds?select=payment_id,provider_reference,amount,refund_type,reason,status,created_at&order=created_at.desc"); },
+    async refund(payload) {
+      if (DEMO) throw new Error("Refunds are unavailable in demo mode.");
+      return sb("/functions/v1/refund-event", { method: "POST", json: payload });
+    },
     async notifications() { if (DEMO) return []; return sb("/rest/v1/notifications?select=id,notification_type,source_type,source_id,title,description,target_path,created_at,read_at&order=created_at.desc&limit=1000"); },
     async markNotificationRead(id) { return sb("/rest/v1/notifications?id=eq." + encodeURIComponent(id) + "&read_at=is.null", { method: "PATCH", json: { read_at: new Date().toISOString() }, headers: { Prefer: "return=minimal" } }); },
     async markAllNotificationsRead() { return sb("/rest/v1/notifications?read_at=is.null", { method: "PATCH", json: { read_at: new Date().toISOString() }, headers: { Prefer: "return=minimal" } }); },
@@ -618,7 +624,94 @@
 
   routes.registrations = async function (v) {
     var rows = await API.regs(), evs = await API.events();
-    v.innerHTML = header("Registrations", "Participants registered through the event pages.") + (rows.length ? '<div class="tw"><table><thead><tr><th>Participant</th><th>Event</th><th>Status</th><th>Payment</th><th>Date</th></tr></thead><tbody>' + rows.map(function (r) { var e = evs.filter(function (x) { return x.id === r.event_id; })[0]; return "<tr><td><div class=\"t\">" + esc(r.participant_name) + '</div><div class="s">' + esc(r.email) + " " + esc(r.phone) + "</div></td><td>" + esc(e ? e.title : "-") + "</td><td>" + esc(r.registration_status === "confirmed" ? "Confirmed" : r.registration_status === "pending" && r.payment_status === "pending" ? "Awaiting payment" : r.registration_status) + "</td><td>" + esc(r.payment_status === "not_required" ? "Not required" : r.payment_status) + "</td><td>" + esc(fmtDT(r.created_at)) + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<div class="card empty"><h3>No registrations yet</h3>Registrations submitted from published event pages will appear here.</div>');
+    var payments = [], refunds = [], refundError = "";
+    if (isSuper() && !DEMO) {
+      try { var data = await Promise.all([API.payments(), API.refunds()]); payments = data[0]; refunds = data[1]; }
+      catch (error) { refundError = error.message || "Request failed."; }
+    }
+    function savedKey(payment) { return "ph_refund_retry_" + me.id + "_" + payment.id; }
+    function savedRequest(payment) {
+      try { return JSON.parse(sessionStorage.getItem(savedKey(payment)) || "null"); }
+      catch (error) { throw new Error("Refund retry storage is unavailable. Refunds cannot be submitted safely."); }
+    }
+    function amountText(value) {
+      var amount = Number(value);
+      if (!Number.isSafeInteger(amount) || amount < 0) return "Unavailable";
+      var digits = String(amount).padStart(3, "0");
+      return digits.slice(0, -2) + "." + digits.slice(-2);
+    }
+    function paymentMarkup(payment) {
+      var history = refunds.filter(function (r) { return r.payment_id === payment.id; });
+      var remaining = Number(payment.amount) - history.filter(function (r) { return r.status === "processed"; }).reduce(function (sum, r) { return sum + Number(r.amount); }, 0);
+      var pending = history.filter(function (r) { return ["requested", "pending", "processing", "needs_attention"].indexOf(r.status) >= 0; })[0];
+      var saved;
+      try { saved = savedRequest(payment); } catch (error) { return '<div class="alert bad">' + esc(error.message) + "</div>"; }
+      var details = '<div class="s">' + esc(payment.currency) + " " + esc(amountText(payment.amount)) + " &middot; " + esc(payment.status) + "</div>";
+      details += history.map(function (r) {
+        return '<div class="s">Refund ' + esc(payment.currency) + " " + esc(amountText(r.amount)) + " &middot; " + esc(r.refund_type) + " &middot; " + esc(r.status) + " &middot; " + esc(r.reason) + " &middot; " + esc(fmtDT(r.created_at)) + "</div>";
+      }).join("");
+      if (saved) {
+        return details + '<button type="button" class="btn btn-ghost btn-sm" data-refund-retry="' + esc(payment.id) + '">Retry saved refund request</button>' +
+          (pending ? ' <button type="button" class="btn btn-ghost btn-sm" data-refund-sync="' + esc(payment.id) + '" data-reference="' + esc(pending.provider_reference) + '">Refresh refund status</button>' : "");
+      }
+      if (pending) {
+        return details + '<button type="button" class="btn btn-ghost btn-sm" data-refund-sync="' + esc(payment.id) + '" data-reference="' + esc(pending.provider_reference) + '">Refresh refund status</button>';
+      }
+      if (!payment.verified_at || ["successful", "partially_refunded", "review_required"].indexOf(payment.status) < 0 ||
+          !Number.isSafeInteger(remaining) || remaining <= 0) return details;
+      return details + '<form data-refund-form="' + esc(payment.id) + '"><div class="field"><label>Refund amount (' + esc(payment.currency) + ')<input name="amount" type="text" inputmode="decimal" value="' + esc(amountText(remaining)) + '" required></label></div><div class="field"><label>Reason<input name="reason" maxlength="1000" required></label></div><button class="btn btn-danger btn-sm">Request refund</button></form>';
+    }
+    v.innerHTML = header("Registrations", "Participants registered through the event pages.") +
+      (refundError ? '<div class="alert bad">Refund details could not be loaded: ' + esc(refundError) + "</div>" : "") +
+      (rows.length ? '<div class="tw"><table><thead><tr><th>Participant</th><th>Event</th><th>Status</th><th>Payment</th><th>Date</th>' + (isSuper() ? "<th>Refunds</th>" : "") + '</tr></thead><tbody>' + rows.map(function (r) { var e = evs.filter(function (x) { return x.id === r.event_id; })[0]; return "<tr><td><div class=\"t\">" + esc(r.participant_name) + '</div><div class="s">' + esc(r.email) + " " + esc(r.phone) + "</div></td><td>" + esc(e ? e.title : "-") + "</td><td>" + esc(r.registration_status === "confirmed" ? "Confirmed" : r.registration_status === "pending" && r.payment_status === "pending" ? "Awaiting payment" : r.registration_status) + "</td><td>" + esc(r.payment_status === "not_required" ? "Not required" : r.payment_status) + "</td><td>" + esc(fmtDT(r.created_at)) + "</td>" + (isSuper() ? "<td>" + payments.filter(function (p) { return p.registration_id === r.id; }).map(paymentMarkup).join("") + "</td>" : "") + "</tr>"; }).join("") + "</tbody></table></div>" : '<div class="card empty"><h3>No registrations yet</h3>Registrations submitted from published event pages will appear here.</div>');
+    v.addEventListener("submit", async function (event) {
+      var form = event.target.closest("[data-refund-form]");
+      if (!form) return;
+      event.preventDefault();
+      var payment = payments.filter(function (p) { return p.id === form.dataset.refundForm; })[0];
+      var button = $("button", form);
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        var amount = form.elements.amount.value.trim(), match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(amount);
+        if (!match) throw new Error("Enter an amount with at most two decimal places.");
+        var minor = BigInt(match[1]) * 100n + BigInt((match[2] || "").padEnd(2, "0"));
+        if (minor <= 0n || minor > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid refund amount.");
+        var remaining = Number(payment.amount) - refunds.filter(function (r) { return r.payment_id === payment.id && r.status === "processed"; }).reduce(function (sum, r) { return sum + Number(r.amount); }, 0);
+        if (!Number.isSafeInteger(remaining) || minor > BigInt(remaining)) throw new Error("Refund exceeds the remaining balance.");
+        var reason = form.elements.reason.value.trim();
+        if (!reason) throw new Error("Enter a refund reason.");
+        if (!(await confirmBox("Request refund?", "Request " + payment.currency + " " + amountText(Number(minor)) + "? The ticket remains valid unless a full refund is processed.", "Request refund", true))) { button.disabled = false; return; }
+        if (!window.crypto || !window.crypto.randomUUID) throw new Error("Secure refund references are unavailable in this browser.");
+        var payload = { action: "request", payment_id: payment.id, amount: Number(minor), reason: reason, reference: "rf-" + window.crypto.randomUUID() };
+        try {
+          sessionStorage.setItem(savedKey(payment), JSON.stringify(payload));
+          if (!sessionStorage.getItem(savedKey(payment))) throw new Error("Could not save refund retry.");
+        } catch (error) { throw new Error("Refund retry storage is unavailable. Refunds cannot be submitted safely."); }
+        var result = await API.refund(payload);
+        sessionStorage.removeItem(savedKey(payment));
+        toast("Refund status: " + result.status + ".");
+        route_();
+      } catch (error) {
+        toast(error.message || "Refund outcome could not be confirmed.", true);
+        button.disabled = false;
+        route_();
+      }
+    });
+    v.addEventListener("click", async function (event) {
+      var button = event.target.closest("[data-refund-retry], [data-refund-sync]");
+      if (!button) return;
+      var payment = payments.filter(function (p) { return p.id === (button.dataset.refundRetry || button.dataset.refundSync); })[0];
+      button.disabled = true;
+      try {
+        var payload = button.dataset.refundRetry ? savedRequest(payment) : { action: "reconcile", payment_id: payment.id, reference: button.dataset.reference };
+        if (!payload) throw new Error("The saved refund request is unavailable. Refresh the registration list.");
+        var result = await API.refund(payload);
+        if (button.dataset.refundRetry) sessionStorage.removeItem(savedKey(payment));
+        toast("Refund status: " + result.status + ".");
+        route_();
+      } catch (error) { toast(error.message || "Refund outcome could not be confirmed.", true); button.disabled = false; }
+    });
   };
 
   routes.consultations = async function (v, args) {

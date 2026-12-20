@@ -1,4 +1,5 @@
 import { config, confirmPaystackPayment, json } from "../_shared/registration.ts";
+import { reconcileRefundWebhook } from "../_shared/refunds.ts";
 
 async function validSignature(body: string, signature: string, secret: string) {
   const key = await crypto.subtle.importKey(
@@ -27,13 +28,17 @@ Deno.serve(async (request: Request) => {
       return json({ error: "Invalid webhook signature." }, 401);
     }
     const payload = JSON.parse(body);
+    if (["refund.pending", "refund.processing", "refund.needs-attention", "refund.processed", "refund.failed"].includes(payload.event)) {
+      await reconcileRefundWebhook(payload.data);
+      return json({ received: true });
+    }
     if (payload.event !== "charge.success" || typeof payload.data?.reference !== "string") {
       return json({ received: true });
     }
     await confirmPaystackPayment(payload.data.reference);
     return json({ received: true });
-  } catch (error) {
-    console.error("Paystack webhook processing failed:", error);
+  } catch {
+    console.error("Paystack webhook processing failed.");
     return json({ error: "Webhook processing failed." }, 500);
   }
 });
